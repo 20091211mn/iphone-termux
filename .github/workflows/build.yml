@@ -20,6 +20,7 @@ jobs:
         run: |
           xcodebuild -project TermuxiOS.xcodeproj -scheme TermuxiOS \
             -sdk iphoneos -configuration Release -derivedDataPath build \
+            -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build
 
