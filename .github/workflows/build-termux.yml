@@ -1,0 +1,47 @@
+name: Build Termux iOS (iSH-based)
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  ISH_COMMIT: 35bf43d137364ebbbc155be7d1d7aa980b49333d
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch iSH sources
+        run: |
+          git clone https://github.com/ish-app/ish ish
+          git -C ish checkout $ISH_COMMIT
+          git -C ish submodule update --init --recursive
+
+      - name: Install dependencies
+        run: brew install llvm lld ninja libarchive meson
+
+      - name: Rebrand
+        working-directory: ish
+        run: ../scripts/patch-ish.sh
+
+      - name: Build (unsigned, for device)
+        working-directory: ish
+        run: |
+          xcodebuild -project iSH.xcodeproj -scheme iSH -arch arm64 -sdk iphoneos \
+            -configuration Release -derivedDataPath ../build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+
+      - name: Package unsigned IPA
+        run: |
+          APP=$(find build/Build/Products -maxdepth 2 -name '*.app' | head -1)
+          echo "Found: $APP"
+          mkdir Payload
+          cp -r "$APP" Payload/
+          zip -qr TermuxiOS.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TermuxiOS-unsigned-ipa
+          path: TermuxiOS.ipa

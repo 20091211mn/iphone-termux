@@ -1,7 +1,7 @@
 name: Build iOS
 
 on:
-  push:
+  # push disabled; this was the early Swift prototype
   workflow_dispatch:
 
 jobs:
