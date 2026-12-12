@@ -14,7 +14,8 @@
 REPO="${TERMUX_ADDONS_REPO:-20091211mn/iphone-termux}"
 BASE="${TERMUX_ADDONS_BASE:-https://raw.githubusercontent.com/$REPO/main/addons}"
 API="${TERMUX_ADDONS_API:-https://api.github.com/repos/$REPO/releases/latest}"
-DIR="${TERMUX_ADDONS_DIR:-/usr/local/lib/termux-addons}"
+# iSH: /usr/local/lib/termux-addons.  Termux on Android: $PREFIX/lib/termux-addons.
+DIR="${TERMUX_ADDONS_DIR:-${PREFIX:-/usr/local}/lib/termux-addons}"
 APPVER_FILE="${TERMUX_APPVER_FILE:-/etc/termux-ios-version}"
 TIMEOUT="${TERMUX_ADDONS_TIMEOUT:-4}"
 
@@ -64,7 +65,13 @@ say() { k=$1; shift; fmt=$(t "$k"); printf "$fmt\n" "$@"; }
 
 G='\033[32m'; Y='\033[33m'; C='\033[36m'; R='\033[31m'; D='\033[2m'; N='\033[0m'
 
-fetch() { timeout "$TIMEOUT" wget -q -T "$TIMEOUT" -O - "$1" 2>/dev/null; }
+fetch() {
+    if command -v wget >/dev/null 2>&1; then
+        timeout "$TIMEOUT" wget -q -T "$TIMEOUT" -O - "$1" 2>/dev/null
+    else
+        curl -fsSL --max-time "$TIMEOUT" "$1" 2>/dev/null
+    fi
+}
 
 installed_version() { [ -f "$DIR/$1.version" ] && cat "$DIR/$1.version"; }
 

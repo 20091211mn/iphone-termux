@@ -147,16 +147,7 @@ case "$cmd" in
 esac
 """
 
-LANGCMD = r"""#!/bin/sh
-f="$HOME/.termux-lang"
-cur=$(cat "$f" 2>/dev/null); [ -n "$cur" ] || cur=en
-case "$1" in
-    ar) echo ar >"$f"; echo "تم تغيير اللغة إلى العربية. افتح جلسة جديدة." ;;
-    en) echo en >"$f"; echo "Language set to English. Open a new session." ;;
-    "") echo "Current language: $cur"; echo "Usage: termux-lang ar|en" ;;
-    *)  echo "Usage: termux-lang ar|en" >&2; exit 1 ;;
-esac
-"""
+LANGCMD = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "termux-lang.sh")).read()
 
 STORAGE = r"""#!/bin/sh
 # Termux-style storage access: pick a folder from the iPhone's Files app.
