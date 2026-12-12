@@ -3,7 +3,7 @@
 
 Usage: customize-rootfs.py <root.tar.gz> [build-number]   (rewritten in place)
 
-Replaces /etc/motd and adds /etc/profile.d/termux.sh, /usr/bin/pkg,
+Empties /etc/motd and adds the Termux welcome files (en/ar), /etc/profile.d/termux.sh, /usr/bin/pkg,
 /usr/bin/termux-addons and /etc/termux-ios-version (the app build number).
 Every other entry is copied unchanged (owner, mode, symlinks preserved).
 """
@@ -13,7 +13,7 @@ import tarfile
 import tempfile
 import os
 
-MOTD = """\
+MOTD_EN = """\
 Welcome to Termux
 
 Docs:       https://termux.dev/docs
@@ -25,8 +25,31 @@ Working with packages:
  - Install: pkg install <package>
  - Upgrade: pkg upgrade
 
+Storage:  termux-setup-storage      Add-ons: termux-addons list
+Language: termux-lang ar  (العربية)
+
 (Termux iOS: Alpine Linux running inside the app, so 'pkg' is a thin wrapper
  over 'apk'.)
+
+"""
+
+MOTD_AR = """\
+مرحباً بك في Termux
+
+التوثيق:    https://termux.dev/docs
+المجتمع:   https://termux.dev/community
+
+العمل مع الحزم:
+
+ - بحث:    pkg search <نص>
+ - تثبيت:  pkg install <الحزمة>
+ - ترقية:  pkg upgrade
+
+التخزين: termux-setup-storage       الإضافات: termux-addons list
+اللغة:   termux-lang en  (English)
+
+(Termux iOS: نظام Alpine Linux يعمل داخل التطبيق، لذا أمر pkg غلاف بسيط
+ فوق apk.)
 
 """
 
@@ -34,6 +57,12 @@ PROFILE = r"""# Termux-like shell environment
 export TERM=xterm-256color
 export PS1='\w $ '
 export EDITOR=vi
+
+# Language (termux-lang ar|en) and welcome message
+TERMUX_LANG="$(cat "$HOME/.termux-lang" 2>/dev/null)"
+[ -n "$TERMUX_LANG" ] || TERMUX_LANG=en
+export TERMUX_LANG
+cat "/etc/termux-motd.$TERMUX_LANG" 2>/dev/null
 
 alias ls='ls --color=auto'
 alias ll='ls -l'
@@ -52,7 +81,26 @@ unset _f
 
 PKG = r"""#!/bin/sh
 # Minimal Termux-style 'pkg' wrapper around Alpine's apk.
+TERMUX_LANG="${TERMUX_LANG:-$(cat "$HOME/.termux-lang" 2>/dev/null)}"
 usage() {
+    if [ "$TERMUX_LANG" = ar ]; then
+        cat <<'EOT'
+الاستخدام: pkg الأمر [المعاملات]
+
+الأوامر:
+  install <حزم>     تثبيت حزمة أو أكثر
+  uninstall <حزم>   حذف حزمة أو أكثر
+  reinstall <حزم>   إعادة تثبيت
+  update            تحديث قائمة الحزم
+  upgrade           تحديث القائمة وترقية الحزم المثبتة
+  search <نص>       بحث عن حزم
+  list-all          عرض كل الحزم المتاحة
+  list-installed    عرض الحزم المثبتة
+  show <حزمة>       عرض تفاصيل حزمة
+  files <حزمة>      عرض ملفات حزمة مثبتة
+EOT
+        return
+    fi
     cat <<'EOT'
 Usage: pkg command [arguments]
 
@@ -99,12 +147,46 @@ case "$cmd" in
 esac
 """
 
+LANGCMD = r"""#!/bin/sh
+f="$HOME/.termux-lang"
+cur=$(cat "$f" 2>/dev/null); [ -n "$cur" ] || cur=en
+case "$1" in
+    ar) echo ar >"$f"; echo "تم تغيير اللغة إلى العربية. افتح جلسة جديدة." ;;
+    en) echo en >"$f"; echo "Language set to English. Open a new session." ;;
+    "") echo "Current language: $cur"; echo "Usage: termux-lang ar|en" ;;
+    *)  echo "Usage: termux-lang ar|en" >&2; exit 1 ;;
+esac
+"""
+
+STORAGE = r"""#!/bin/sh
+# Termux-style storage access: pick a folder from the iPhone's Files app.
+# It is mounted at /mnt/storage and linked as ~/storage/shared.
+L="${TERMUX_LANG:-$(cat "$HOME/.termux-lang" 2>/dev/null)}"
+if [ "$L" = ar ]; then
+    M1="اختر مجلداً من نافذة الملفات..."; M2="تم. المجلد متاح في ~/storage/shared"; M3="فشل الربط."
+else
+    M1="Pick a folder in the Files window..."; M2="Done. Your folder is at ~/storage/shared"; M3="Mounting failed."
+fi
+mkdir -p /mnt/storage "$HOME/storage"
+echo "$M1"
+if mount -t ios . /mnt/storage; then
+    ln -sfn /mnt/storage "$HOME/storage/shared"
+    echo "$M2"
+else
+    echo "$M3" >&2; exit 1
+fi
+"""
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def main(path, build=None):
     ADD = {
-        "./etc/motd": (MOTD, 0o644),
+        "./etc/motd": ("", 0o644),  # the profile prints /etc/termux-motd.<lang> instead
+        "./etc/termux-motd.en": (MOTD_EN, 0o644),
+        "./etc/termux-motd.ar": (MOTD_AR, 0o644),
+        "./usr/bin/termux-lang": (LANGCMD, 0o755),
+        "./usr/bin/termux-setup-storage": (STORAGE, 0o755),
         "./etc/profile.d/termux.sh": (PROFILE, 0o644),
         "./usr/bin/pkg": (PKG, 0o755),
         "./usr/bin/termux-addons": (open(os.path.join(HERE, "termux-addons.sh")).read(), 0o755),
