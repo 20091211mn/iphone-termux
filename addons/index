@@ -1,3 +1,7 @@
 # name|version|description
 git-prompt|1|Show the current git branch in the prompt
 quick-aliases|1|Short git aliases: gs ga gc gp gl
+git-setup|1|Guided git name/email and saved login: run git-setup
+ssh-setup|1|Create an SSH key for GitHub: run ssh-setup
+dev-setup|1|Install git, python, node, vim and more: run dev-setup
+termux-info|1|System summary: run termux-info

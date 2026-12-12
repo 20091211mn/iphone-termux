@@ -2,6 +2,8 @@ name: Build Termux iOS (iSH-based)
 
 on:
   push:
+    paths-ignore:
+      - 'addons/**'
   workflow_dispatch:
 
 permissions:
