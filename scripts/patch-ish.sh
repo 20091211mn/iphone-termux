@@ -73,3 +73,22 @@ for old, new in [
     s = s.replace(old, new)
 open(p, "w").write(s)
 PY
+
+# Termux-style extra keys row (/ - | ~ HOME END PGUP PGDN) inside the web terminal.
+python3 - <<'PY'
+p = "app/terminal/term.js"
+s = open(p).read()
+anchor = """term.io.sendString = term.io.onVTKeyStroke = (data) => {
+    native.sendInput(data);
+};"""
+assert anchor in s, "term.js anchor not found - iSH source changed"
+s = s.replace(anchor, anchor + "\ninstallExtraKeys(native, term);", 1)
+s = open("../branding/xkeys.js").read() + "\n" + s
+open(p, "w").write(s)
+
+p = "app/terminal/term.css"
+c = open(p).read()
+old = "top: 0; bottom: 0;"
+assert old in c, "term.css anchor not found"
+open(p, "w").write(c.replace(old, "top: 0; bottom: 40px;", 1))
+PY
