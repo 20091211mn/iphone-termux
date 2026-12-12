@@ -1,0 +1,3 @@
+# name|version|description
+git-prompt|1|Show the current git branch in the prompt
+quick-aliases|1|Short git aliases: gs ga gc gp gl

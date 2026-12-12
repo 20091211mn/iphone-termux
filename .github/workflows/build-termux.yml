@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 env:
   ISH_COMMIT: 35bf43d137364ebbbc155be7d1d7aa980b49333d
 
@@ -37,7 +40,7 @@ jobs:
         run: |
           APP=$(find build/Build/Products -maxdepth 2 -name '*.app' | head -1)
           echo "Found: $APP"
-          python3 scripts/customize-rootfs.py "$APP/root.tar.gz"
+          python3 scripts/customize-rootfs.py "$APP/root.tar.gz" "$GITHUB_RUN_NUMBER"
           mkdir Payload
           cp -r "$APP" Payload/
           zip -qr TermuxiOS.ipa Payload
@@ -46,3 +49,11 @@ jobs:
         with:
           name: TermuxiOS-unsigned-ipa
           path: TermuxiOS.ipa
+
+      - name: Publish release (the app checks this for new builds)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-$GITHUB_RUN_NUMBER" TermuxiOS.ipa \
+            --title "Build $GITHUB_RUN_NUMBER" \
+            --notes "Unsigned IPA. Add-ons update inside the app (termux-addons list)."

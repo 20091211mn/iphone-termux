@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Make the bundled Alpine rootfs feel like Termux.
 
-Usage: customize-rootfs.py <root.tar.gz>   (rewritten in place)
+Usage: customize-rootfs.py <root.tar.gz> [build-number]   (rewritten in place)
 
-Replaces /etc/motd and adds /etc/profile.d/termux.sh and /usr/bin/pkg.
+Replaces /etc/motd and adds /etc/profile.d/termux.sh, /usr/bin/pkg,
+/usr/bin/termux-addons and /etc/termux-ios-version (the app build number).
 Every other entry is copied unchanged (owner, mode, symlinks preserved).
 """
 import io
@@ -40,6 +41,13 @@ alias la='ls -a'
 alias l='ls -lah'
 alias grep='grep --color=auto'
 alias ..='cd ..'
+
+# Add-ons: look for updates at every start, then load the installed add-ons.
+[ -x /usr/bin/termux-addons ] && termux-addons check
+for _f in /usr/local/lib/termux-addons/*.sh; do
+    [ -r "$_f" ] && . "$_f"
+done
+unset _f
 """
 
 PKG = r"""#!/bin/sh
@@ -91,14 +99,18 @@ case "$cmd" in
 esac
 """
 
-ADD = {
-    "./etc/motd": (MOTD, 0o644),
-    "./etc/profile.d/termux.sh": (PROFILE, 0o644),
-    "./usr/bin/pkg": (PKG, 0o755),
-}
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-def main(path):
+def main(path, build=None):
+    ADD = {
+        "./etc/motd": (MOTD, 0o644),
+        "./etc/profile.d/termux.sh": (PROFILE, 0o644),
+        "./usr/bin/pkg": (PKG, 0o755),
+        "./usr/bin/termux-addons": (open(os.path.join(HERE, "termux-addons.sh")).read(), 0o755),
+    }
+    if build:
+        ADD["./etc/termux-ios-version"] = (str(build) + "\n", 0o644)
     fd, tmp = tempfile.mkstemp(suffix=".tar.gz", dir=os.path.dirname(os.path.abspath(path)))
     os.close(fd)
     seen = set()
@@ -123,6 +135,6 @@ def main(path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
-    main(sys.argv[1])
+    main(*sys.argv[1:])
