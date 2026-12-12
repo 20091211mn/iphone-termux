@@ -37,6 +37,7 @@ jobs:
         run: |
           APP=$(find build/Build/Products -maxdepth 2 -name '*.app' | head -1)
           echo "Found: $APP"
+          python3 scripts/customize-rootfs.py "$APP/root.tar.gz"
           mkdir Payload
           cp -r "$APP" Payload/
           zip -qr TermuxiOS.ipa Payload
