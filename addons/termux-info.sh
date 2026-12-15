@@ -1,4 +1,6 @@
-# termux-info v1: system summary (like Termux's termux-info). Run: termux-info
+# termux-info v2: system summary (like Termux's termux-info). Run: termux-info
+# (Termux on Android already has its own termux-info, so this only defines one on iOS.)
+if [ -z "$PREFIX" ]; then
 termux_info() {
     echo "Termux iOS build:  $(cat /etc/termux-ios-version 2>/dev/null || echo unknown)"
     echo "Alpine Linux:      $(cat /etc/alpine-release 2>/dev/null || echo unknown)"
@@ -11,3 +13,4 @@ termux_info() {
     unset _d
 }
 alias termux-info='termux_info'
+fi

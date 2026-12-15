@@ -92,3 +92,48 @@ old = "top: 0; bottom: 0;"
 assert old in c, "term.css anchor not found"
 open(p, "w").write(c.replace(old, "top: 0; bottom: 40px;", 1))
 PY
+
+# Settings: Language + update-check switch in iPhone Settings > Termux (Settings.bundle),
+# handed to the shell as TERMUX_LANG / TERMUX_UPDATE_CHECK at session start.
+python3 - <<'PY'
+import plistlib
+p = "app/Settings.bundle/Root.plist"
+d = plistlib.load(open(p, "rb"))
+new = [
+    {"Type": "PSGroupSpecifier", "Title": "Termux",
+     "FooterText": "Applies to the next session: close the app completely and open it again. "
+                   "تُطبَّق في الجلسة التالية: أغلق التطبيق بالكامل ثم افتحه."},
+    {"Type": "PSMultiValueSpecifier", "Title": "Language / اللغة", "Key": "termuxLanguage",
+     "DefaultValue": "en", "Titles": ["English", "العربية"], "Values": ["en", "ar"]},
+    {"Type": "PSGroupSpecifier",
+     "FooterText": "Looks on GitHub for new add-ons and app builds each time the app opens (in the background)."},
+    {"Type": "PSToggleSwitchSpecifier", "Title": "Check for updates", "Key": "termuxUpdateCheck",
+     "DefaultValue": True},
+]
+d["PreferenceSpecifiers"] = new + d["PreferenceSpecifiers"]
+plistlib.dump(d, open(p, "wb"))
+
+p = "app/TerminalViewController.m"
+s = open(p).read()
+old = '    const char *envp = "TERM=xterm-256color\\0";\n'
+assert s.count(old) == 1, "TerminalViewController.m envp anchor not found exactly once"
+new = '''    // envp is a run of NUL-terminated strings ended by an empty string.
+    NSUserDefaults *termuxDefaults = NSUserDefaults.standardUserDefaults;
+    BOOL termuxArabic = [[termuxDefaults stringForKey:@"termuxLanguage"] isEqualToString:@"ar"];
+    BOOL termuxCheck = [termuxDefaults objectForKey:@"termuxUpdateCheck"] == nil ||
+                       [termuxDefaults boolForKey:@"termuxUpdateCheck"];
+    const char *termuxVars[] = {
+        "TERM=xterm-256color",
+        termuxArabic ? "TERMUX_LANG=ar" : "TERMUX_LANG=en",
+        termuxCheck ? "TERMUX_UPDATE_CHECK=1" : "TERMUX_UPDATE_CHECK=0",
+    };
+    char envp[128] = {0};
+    size_t termuxEnvLen = 0;
+    for (size_t i = 0; i < sizeof(termuxVars) / sizeof(termuxVars[0]); i++) {
+        size_t n = strlen(termuxVars[i]) + 1;
+        memcpy(envp + termuxEnvLen, termuxVars[i], n);
+        termuxEnvLen += n;
+    }
+'''
+open(p, "w").write(s.replace(old, new, 1))
+PY

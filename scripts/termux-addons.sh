@@ -119,9 +119,9 @@ cmd_remove() {
     say removed "$1"
 }
 
-# check: quiet, safe to run at every start. Updates installed add-ons, mentions
-# new add-ons once, and tells you when a new app build exists.
-cmd_check() {
+# check_now: the real work (network). Updates installed add-ons, mentions new
+# add-ons once, and tells you when a new app build exists. Prints notices.
+cmd_check_now() {
     mkdir -p "$DIR" 2>/dev/null
     idx=$(index) || true
     [ -n "$idx" ] || return 0            # offline: say nothing
@@ -150,6 +150,26 @@ cmd_check() {
     return 0
 }
 
+# check: instant. Shows what the previous background check found, then starts a
+# new check in the background (one at a time) so start-up never waits for the network.
+cmd_check() {
+    [ "${TERMUX_UPDATE_CHECK:-1}" = 0 ] && return 0
+    mkdir -p "$DIR" 2>/dev/null
+    if [ -s "$DIR/.notice" ]; then cat "$DIR/.notice"; : >"$DIR/.notice"; fi
+    if [ -f "$DIR/.lock" ] && kill -0 "$(cat "$DIR/.lock" 2>/dev/null)" 2>/dev/null; then return 0; fi
+    self="$0"; case "$self" in */*) ;; *) self=$(command -v "$self") ;; esac
+    [ -n "$self" ] || return 0
+    ( "$self" _bg >/dev/null 2>&1 & )     # subshell: no job-control chatter in the terminal
+    return 0
+}
+
+cmd_bg() {
+    mkdir -p "$DIR" 2>/dev/null
+    echo $$ >"$DIR/.lock"
+    cmd_check_now >>"$DIR/.notice" 2>/dev/null
+    rm -f "$DIR/.lock"
+}
+
 cmd_update() {
     idx=$(index) || true
     [ -n "$idx" ] || { say offline >&2; return 1; }
@@ -167,5 +187,6 @@ case "$1" in
     remove|rm)      shift; cmd_remove "$@" ;;
     update|upgrade) cmd_update ;;
     check)          cmd_check ;;
+    _bg)            cmd_bg ;;
     *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

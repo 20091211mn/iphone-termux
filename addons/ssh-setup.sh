@@ -1,7 +1,8 @@
 # ssh-setup v1: create an SSH key for GitHub and show the public part. Run: ssh-setup
 ssh_setup() {
     if ! command -v ssh-keygen >/dev/null 2>&1; then
-        echo "Run first: pkg install openssh-client"; return 1
+        if [ -n "$PREFIX" ]; then echo "Run first: pkg install openssh"; else echo "Run first: pkg install openssh-client"; fi
+        return 1
     fi
     mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
     if [ ! -f "$HOME/.ssh/id_ed25519" ]; then

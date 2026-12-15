@@ -26,7 +26,7 @@ Working with packages:
  - Upgrade: pkg upgrade
 
 Storage:  termux-setup-storage      Add-ons: termux-addons list
-Language: termux-lang ar  (العربية)
+Language: iPhone Settings > Termux  (العربية)
 
 (Termux iOS: Alpine Linux running inside the app, so 'pkg' is a thin wrapper
  over 'apk'.)
@@ -46,7 +46,7 @@ MOTD_AR = """\
  - ترقية:  pkg upgrade
 
 التخزين: termux-setup-storage       الإضافات: termux-addons list
-اللغة:   termux-lang en  (English)
+اللغة:   إعدادات الآيفون ← Termux  (English)
 
 (Termux iOS: نظام Alpine Linux يعمل داخل التطبيق، لذا أمر pkg غلاف بسيط
  فوق apk.)
@@ -58,10 +58,11 @@ export TERM=xterm-256color
 export PS1='\w $ '
 export EDITOR=vi
 
-# Language (termux-lang ar|en) and welcome message
-TERMUX_LANG="$(cat "$HOME/.termux-lang" 2>/dev/null)"
+# Language comes from the app's Settings (iPhone Settings > Termux > Language)
+[ -n "$TERMUX_LANG" ] || TERMUX_LANG="$(cat "$HOME/.termux-lang" 2>/dev/null)"
 [ -n "$TERMUX_LANG" ] || TERMUX_LANG=en
 export TERMUX_LANG
+export HISTFILE="$HOME/.ash_history" HISTSIZE=5000
 cat "/etc/termux-motd.$TERMUX_LANG" 2>/dev/null
 
 alias ls='ls --color=auto'
@@ -118,6 +119,52 @@ Commands:
 EOT
 }
 
+STAMP="$HOME/.termux-pkg-stamp"
+say() { if [ "$TERMUX_LANG" = ar ]; then echo "$2"; else echo "$1"; fi; }
+
+# Refresh the package list automatically when it is older than a day.
+ensure_index() {
+    if [ -f "$STAMP" ] && [ -z "$(find "$STAMP" -mmin +1440 2>/dev/null)" ]; then return 0; fi
+    say "[pkg] Refreshing the package list..." "[pkg] جارٍ تحديث قائمة الحزم..."
+    apk update >/dev/null 2>&1 && touch "$STAMP"
+}
+
+# Names people know from Termux/Debian -> their Alpine names.
+map_name() {
+    case "$1" in
+        python) echo python3 ;;
+        pip|pip3|python-pip) echo py3-pip ;;
+        node) echo nodejs ;;
+        ssh) echo openssh-client ;;
+        golang) echo go ;;
+        build-essential) echo build-base ;;
+        *) echo "$1" ;;
+    esac
+}
+
+do_install() {
+    ensure_index
+    out=""
+    for p in "$@"; do
+        case "$p" in
+            -*) out="$out $p" ;;
+            *)  m=$(map_name "$p")
+                [ "$m" != "$p" ] && say "[pkg] '$p' is called '$m' on Alpine" "[pkg] اسم '$p' في Alpine هو '$m'"
+                out="$out $m" ;;
+        esac
+    done
+    set -- $out
+    apk add "$@" && return 0
+    for p in "$@"; do
+        case "$p" in -*) continue ;; esac
+        if [ -z "$(apk search -q -e "$p" 2>/dev/null)" ]; then
+            s=$(apk search -q "$p" 2>/dev/null | head -n 5 | tr '\n' ' ')
+            [ -n "$s" ] && say "Did you mean: $s" "هل تقصد: $s"
+        fi
+    done
+    return 1
+}
+
 cmd="$1"
 [ $# -gt 0 ] && shift
 
@@ -132,11 +179,11 @@ done
 set -- $args
 
 case "$cmd" in
-    install|i|add)            exec apk add "$@" ;;
+    install|i|add)            do_install "$@" ;;
     uninstall|remove|rm|del)  exec apk del "$@" ;;
     reinstall)                exec apk fix --reinstall "$@" ;;
-    update|up)                exec apk update ;;
-    upgrade|full-upgrade)     apk update && exec apk upgrade "$@" ;;
+    update|up)                apk update && touch "$STAMP" ;;
+    upgrade|full-upgrade)     apk update && touch "$STAMP" && apk upgrade "$@" ;;
     search|s)                 exec apk search -v "$@" ;;
     list-all)                 exec apk search -v ;;
     list-installed)           exec apk info -v ;;
@@ -147,7 +194,6 @@ case "$cmd" in
 esac
 """
 
-LANGCMD = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "termux-lang.sh")).read()
 
 STORAGE = r"""#!/bin/sh
 # Termux-style storage access: pick a folder from the iPhone's Files app.
@@ -176,7 +222,6 @@ def main(path, build=None):
         "./etc/motd": ("", 0o644),  # the profile prints /etc/termux-motd.<lang> instead
         "./etc/termux-motd.en": (MOTD_EN, 0o644),
         "./etc/termux-motd.ar": (MOTD_AR, 0o644),
-        "./usr/bin/termux-lang": (LANGCMD, 0o755),
         "./usr/bin/termux-setup-storage": (STORAGE, 0o755),
         "./etc/profile.d/termux.sh": (PROFILE, 0o644),
         "./usr/bin/pkg": (PKG, 0o755),
