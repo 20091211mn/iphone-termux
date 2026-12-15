@@ -3,7 +3,7 @@ dev_setup() {
     if [ -n "$PREFIX" ]; then   # Termux on Android
         _pk="git openssh curl vim nano python nodejs"
         _run() { pkg install -y $_pk; }
-    else                        # Alpine (Termux iOS)
+    else                        # iPhone
         _pk="git openssh-client curl vim nano python3 py3-pip nodejs npm bash"
         _run() { apk update && apk add $_pk; }
     fi

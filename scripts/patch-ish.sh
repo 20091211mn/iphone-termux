@@ -137,3 +137,56 @@ new = '''    // envp is a run of NUL-terminated strings ended by an empty string
 '''
 open(p, "w").write(s.replace(old, new, 1))
 PY
+
+# User-visible text: say "Termux" everywhere the user can see a name, and point the
+# About screen's links at this project. (License files and the in-app licence
+# screen are left untouched on purpose.)
+python3 - <<'PY'
+REPO = "https://github.com/20091211mn/iphone-termux"
+
+def sub(path, pairs, required=True):
+    s = open(path, encoding="utf-8").read()
+    for old, new in pairs:
+        n = s.count(old)
+        if n == 0:
+            if required:
+                raise SystemExit("not found in %s: %r" % (path, old))
+            continue
+        s = s.replace(old, new)
+    open(path, "w", encoding="utf-8").write(s)
+
+sub("app/Info.plist", [("Programs running in iSH will", "Programs running in Termux will")])
+sub("app/FileProvider/Info.plist", [("<string>iSH</string>", "<string>Termux</string>")])
+sub("app/Icons/Icons.plist", [
+    ("<string>iSH: Reworked</string>", "<string>Reworked</string>"),
+    ("<string>iOS iSH Free Ios Terminal</string>", "<string>Terminal</string>"),
+    ("<string>iSH:~# dark</string>", "<string>~# dark</string>"),
+], required=False)
+sub("app/Base.lproj/About.storyboard", [
+    ('text="iSH on GitHub"', 'text="Source code"'),
+    ('text="iSH on the Fediverse"', 'text="Releases"'),
+    ('text="iSH Discord Server"', 'text="Add-ons"'),
+    ("when iSH is in the foreground", "when Termux is in the foreground"),
+    ('text="iSH unknown (Build unknown)"', 'text="Termux"'),
+], required=False)
+sub("app/AboutViewController.m", [
+    ('@"iSH %@ (Build %@)"', '@"Termux %@ (Build %@)"'),
+    ('@"mailto:tblodt@icloud.com?subject=Feedback%20for%20iSH"', '@"%s/issues"' % REPO),
+    ('@"https://github.com/ish-app/ish"', '@"%s"' % REPO),
+    ('@"https://publ.ish.app/ish"', '@"%s/releases"' % REPO),
+    ('@"https://discord.gg/HFAXj44"', '@"%s/tree/main/addons"' % REPO),
+    ("is not managed by iSH.", "is not managed by Termux."),
+])
+sub("app/AppDelegate.m", [
+    ("Install iSH’s built-in APK?", "Install Termux’s built-in APK?"),
+    ("iSH now includes the APK", "Termux now includes the APK"),
+], required=False)
+sub("app/ThemesViewController.m", [
+    ("in the iSH documents directory", "in the Termux documents directory"),
+    ("within iSH by", "within Termux by"),
+], required=False)
+sub("app/CurrentRoot.m", [
+    ("managed by iSH.", "managed by Termux."),
+    ("exists, iSH uses", "exists, Termux uses"),
+], required=False)
+PY

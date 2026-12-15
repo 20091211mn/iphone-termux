@@ -1,4 +1,4 @@
-name: Build Termux iOS (iSH-based)
+name: Build Termux iOS
 
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Fetch iSH sources
+      - name: Fetch sources
         run: |
           git clone https://github.com/ish-app/ish ish
           git -C ish checkout $ISH_COMMIT
@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies
         run: brew install llvm lld ninja libarchive meson
 
-      - name: Rebrand
+      - name: Apply customisations
         working-directory: ish
         run: ../scripts/patch-ish.sh
 

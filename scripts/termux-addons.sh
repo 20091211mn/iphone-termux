@@ -14,7 +14,7 @@
 REPO="${TERMUX_ADDONS_REPO:-20091211mn/iphone-termux}"
 BASE="${TERMUX_ADDONS_BASE:-https://raw.githubusercontent.com/$REPO/main/addons}"
 API="${TERMUX_ADDONS_API:-https://api.github.com/repos/$REPO/releases/latest}"
-# iSH: /usr/local/lib/termux-addons.  Termux on Android: $PREFIX/lib/termux-addons.
+# iPhone: /usr/local/lib/termux-addons.  Android: $PREFIX/lib/termux-addons.
 DIR="${TERMUX_ADDONS_DIR:-${PREFIX:-/usr/local}/lib/termux-addons}"
 APPVER_FILE="${TERMUX_APPVER_FILE:-/etc/termux-ios-version}"
 TIMEOUT="${TERMUX_ADDONS_TIMEOUT:-4}"

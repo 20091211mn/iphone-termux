@@ -4,4 +4,4 @@ quick-aliases|1|Short git aliases: gs ga gc gp gl
 git-setup|1|Guided git name/email and saved login: run git-setup
 ssh-setup|2|Create an SSH key for GitHub: run ssh-setup
 dev-setup|2|Install git, python, node, vim and more: run dev-setup
-termux-info|2|System summary: run termux-info
+termux-info|3|System summary: run termux-info

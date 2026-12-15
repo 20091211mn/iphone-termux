@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make the bundled Alpine rootfs feel like Termux.
+"""Make the bundled root filesystem feel like Termux.
 
 Usage: customize-rootfs.py <root.tar.gz> [build-number]   (rewritten in place)
 
@@ -28,9 +28,6 @@ Working with packages:
 Storage:  termux-setup-storage      Add-ons: termux-addons list
 Language: iPhone Settings > Termux  (العربية)
 
-(Termux iOS: Alpine Linux running inside the app, so 'pkg' is a thin wrapper
- over 'apk'.)
-
 """
 
 MOTD_AR = """\
@@ -47,9 +44,6 @@ MOTD_AR = """\
 
 التخزين: termux-setup-storage       الإضافات: termux-addons list
 اللغة:   إعدادات الآيفون ← Termux  (English)
-
-(Termux iOS: نظام Alpine Linux يعمل داخل التطبيق، لذا أمر pkg غلاف بسيط
- فوق apk.)
 
 """
 
@@ -81,7 +75,7 @@ unset _f
 """
 
 PKG = r"""#!/bin/sh
-# Minimal Termux-style 'pkg' wrapper around Alpine's apk.
+# Minimal Termux-style 'pkg' wrapper around apk.
 TERMUX_LANG="${TERMUX_LANG:-$(cat "$HOME/.termux-lang" 2>/dev/null)}"
 usage() {
     if [ "$TERMUX_LANG" = ar ]; then
@@ -129,7 +123,7 @@ ensure_index() {
     apk update >/dev/null 2>&1 && touch "$STAMP"
 }
 
-# Names people know from Termux/Debian -> their Alpine names.
+# Names people know from Termux/Debian -> the names apk uses.
 map_name() {
     case "$1" in
         python) echo python3 ;;
@@ -149,7 +143,7 @@ do_install() {
         case "$p" in
             -*) out="$out $p" ;;
             *)  m=$(map_name "$p")
-                [ "$m" != "$p" ] && say "[pkg] '$p' is called '$m' on Alpine" "[pkg] اسم '$p' في Alpine هو '$m'"
+                [ "$m" != "$p" ] && say "[pkg] '$p' -> '$m'" "[pkg] '$p' ← '$m'"
                 out="$out $m" ;;
         esac
     done

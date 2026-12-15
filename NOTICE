@@ -1,0 +1,15 @@
+Termux iOS
+==========
+
+This application contains software licensed under the GNU General Public
+License version 3 (GPLv3), including the terminal/emulation components of the
+iSH project (https://github.com/ish-app/ish) and software from Alpine Linux and
+other packages with their own licences. The licence texts are in the licenses/
+folder of this repository.
+
+The complete corresponding source code of this application, including the
+changes made to the components above, is this repository together with the
+upstream revision pinned in .github/workflows/build-termux.yml.
+
+The Termux name and icon belong to the Termux project (https://termux.dev).
+This application is not affiliated with or endorsed by it.

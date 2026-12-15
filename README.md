@@ -1,8 +1,7 @@
 # Termux iOS
 
-A Termux-style terminal for iPhone, built on [iSH](https://github.com/ish-app/ish) (GPLv3):
-a real Alpine Linux running inside the app. Plus a small layer that makes it feel like Termux,
-and the same layer for Termux on Android.
+A Termux-style terminal for iPhone: a real Linux command line with packages, git, python and more,
+plus the same extras for Termux on Android.
 
 ## iPhone
 
@@ -52,15 +51,11 @@ curl -fsSL https://raw.githubusercontent.com/20091211mn/iphone-termux/main/andro
 This adds the same add-ons, the background update check and `termux-lang ar|en`.
 It changes nothing else (it only adds a block to `~/.bashrc`).
 
-## Why not a direct port of Termux?
-
-Termux is an Android app (Java + Android Linux binaries, GPLv3). iOS forbids running arbitrary
-downloaded executables, so Termux packages cannot run on iOS. iSH emulates x86 Linux inside the app,
-which is the closest that iOS allows. It is slower than a real Termux.
-
 ## Build
 
-The GitHub Action [`build-termux.yml`](.github/workflows/build-termux.yml) fetches iSH, applies
-[`scripts/patch-ish.sh`](scripts/patch-ish.sh) (theme, font, settings, extra keys), customises the
-bundled root filesystem ([`scripts/customize-rootfs.py`](scripts/customize-rootfs.py)) and publishes
-the IPA as a release.
+The GitHub Action [`build-termux.yml`](.github/workflows/build-termux.yml) builds the app,
+applies the customisations in [`scripts/`](scripts) and publishes the IPA as a release.
+
+## License
+
+See [NOTICE](NOTICE).
