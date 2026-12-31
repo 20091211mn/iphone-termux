@@ -335,6 +335,7 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
             text("New project", "مشروع جديد"),
             text("Close this session", "إغلاق هذه الجلسة"),
             "Git",
+            text("Set up C / C++", "تجهيز C و C++"),
             text("Settings", "الإعدادات"),
             text("Exit", "إنهاء")
         };
@@ -349,8 +350,9 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
                 case 6: newProject(); break;
                 case 7: closeSession(); break;
                 case 8: gitMenu(); break;
-                case 9: settingsMenu(); break;
-                case 10: KeepAliveService.stop(this); quit(); break;
+                case 9: type("pkg install build-base cmake\n"); break;
+                case 10: settingsMenu(); break;
+                case 11: KeepAliveService.stop(this); quit(); break;
                 default: break;
             }
         }).show();
@@ -594,8 +596,8 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
     }
 
     private void newProject() {
-        String[] names = {text("Website", "موقع"), text("Game", "لعبة"), "Python", "C", "Node.js"};
-        String[] kinds = {"web", "game", "python", "c", "node"};
+        String[] names = {text("Website", "موقع"), text("Game", "لعبة"), "Python", "C", "Node.js", "C++"};
+        String[] kinds = {"web", "game", "python", "c", "node", "cpp"};
         new AlertDialog.Builder(this).setItems(names, (d, which) ->
             Ui.ask(this, text("Project name", "اسم المشروع"), "my-" + kinds[which],
                 name -> type("cd ~ && newproject " + kinds[which] + " " + Ui.quote(name) + "\n"))).show();

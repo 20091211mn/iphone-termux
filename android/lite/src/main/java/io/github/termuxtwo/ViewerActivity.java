@@ -87,6 +87,7 @@ public class ViewerActivity extends Activity {
             if (type.matches("png|jpg|jpeg|gif|webp|bmp|heic")) image();
             else if (type.matches("mp4|mkv|webm|3gp|mov|mp3|m4a|ogg|wav|flac|aac")) media();
             else if (type.equals("pdf")) pdf();
+            else if (type.matches("pkg|sfo")) ps4();
             else if (type.matches("zip|apk|jar|aar|docx|xlsx|epub")) archive();
             else if (type.matches("html|htm|svg")) {
                 if (getIntent().getBooleanExtra("source", false)) text();
@@ -212,6 +213,20 @@ public class ViewerActivity extends Activity {
             number,
             Ui.button(this, "›", v -> { if (index[0] + 1 < pdf.getPageCount()) { index[0]++; draw.run(); } }));
         draw.run();
+    }
+
+    private void ps4() throws IOException {
+        Ps4 info = Ps4.read(file);
+        LinearLayout content = Ui.column(this);
+        if (info.icon != null) {
+            ImageView icon = new ImageView(this);
+            icon.setImageBitmap(BitmapFactory.decodeByteArray(info.icon, 0, info.icon.length));
+            icon.setAdjustViewBounds(true);
+            content.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 200), Ui.dp(this, 200)));
+        }
+        content.addView(plain(info.text.isEmpty()
+            ? Ui.t(this, "No readable information", "لا توجد معلومات مقروءة") : info.text));
+        screen(content);
     }
 
     private void archive() throws IOException {

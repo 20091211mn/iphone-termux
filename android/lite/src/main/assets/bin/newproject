@@ -1,7 +1,7 @@
 #!/bin/sh
-# newproject web|game|python|c|node [name]
+# newproject web|game|python|c|cpp|node [name]
 kind=$1; name=${2:-my-$1}
-case "$kind" in web|game|python|c|node) ;; *) echo "usage: newproject web|game|python|c|node [name]"; exit 1 ;; esac
+case "$kind" in web|game|python|c|cpp|node) ;; *) echo "usage: newproject web|game|python|c|cpp|node [name]"; exit 1 ;; esac
 [ -e "$name" ] && { echo "newproject: $name already exists"; exit 1; }
 mkdir -p "$name" && cd "$name" || exit 1
 case "$kind" in
@@ -50,6 +50,27 @@ END
 main=index.html ;;
 python) printf 'def main():\n    print("Hello")\n\n\nif __name__ == "__main__":\n    main()\n' > main.py; main=main.py ;;
 c) printf '#include <stdio.h>\n\nint main(void) {\n    puts("Hello");\n    return 0;\n}\n' > main.c; main=main.c ;;
+cpp)
+cat > main.cpp <<'END'
+#include <iostream>
+#include <string>
+
+class Game {
+public:
+    void run() {
+        std::string name;
+        std::cout << "Name: ";
+        std::getline(std::cin, name);
+        std::cout << "Hello, " << name << "!\n";
+    }
+};
+
+int main() {
+    Game().run();
+}
+END
+printf 'main: main.cpp\n\tg++ -std=c++17 -Wall -O2 main.cpp -o main\n\nrun: main\n\t./main\n' > Makefile
+main=main.cpp ;;
 node) echo 'console.log("Hello")' > main.js; main=main.js ;;
 esac
 echo "$name/$main"
