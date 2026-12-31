@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.os.Bundle;
@@ -19,8 +20,10 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /** Browse the Linux system and the phone's files. */
 public class FilesActivity extends Activity {
@@ -30,6 +33,12 @@ public class FilesActivity extends Activity {
     private TextView title;
     private ListView list;
     private final List<File> files = new ArrayList<>();
+    private Set<String> changed = new HashSet<>();
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Ui.localized(base));
+    }
 
     @Override
     protected void onCreate(Bundle state) {
@@ -98,12 +107,25 @@ public class FilesActivity extends Activity {
             @Override
             public android.view.View getView(int position, android.view.View reuse, ViewGroup parent) {
                 TextView view = (TextView) super.getView(position, reuse, parent);
-                view.setTextColor(Color.WHITE);
+                // Green: edited since the last git commit.
+                view.setTextColor(changed.contains(linux.name(files.get(position))) ? 0xFF5CE65C : Color.WHITE);
                 return view;
             }
         });
+        markChanges(next);
         if (found == null) Ui.toast(this, Ui.t(this, "Cannot read this folder. Allow storage from the menu.",
             "لا يمكن قراءة المجلد. اسمح بملفات الهاتف من القائمة."));
+    }
+
+    private void markChanges(File shown) {
+        new Thread(() -> {
+            Set<String> found = linux.changed(linux.name(shown));
+            runOnUiThread(() -> {
+                if (!shown.equals(folder)) return;
+                changed = found;
+                ((ArrayAdapter<?>) list.getAdapter()).notifyDataSetChanged();
+            });
+        }).start();
     }
 
     private static String size(long bytes) {

@@ -11,6 +11,11 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 import java.io.OutputStream;
 
 /** The Linux system inside the app: unpacking it, and the command that enters it with proot. */
@@ -141,6 +146,58 @@ final class Linux {
             "TERMUX_UPDATE_CHECK=" + (checkUpdates ? "1" : "0"),
             "/bin/sh", "-l"
         };
+    }
+
+    /** Runs a command inside Linux and returns what it printed, or null if it failed. */
+    String capture(String... command) {
+        try {
+            String[] shell = arguments(false, false);
+            List<String> full = new ArrayList<>();
+            full.add(program());
+            // Same proot setup as a session, without its trailing "/bin/sh -l".
+            for (int i = 1; i < shell.length - 2; i++) full.add(shell[i]);
+            full.addAll(Arrays.asList(command));
+            ProcessBuilder builder = new ProcessBuilder(full);
+            for (String pair : environment()) {
+                int at = pair.indexOf('=');
+                builder.environment().put(pair.substring(0, at), pair.substring(at + 1));
+            }
+            builder.redirectError(new File("/dev/null"));
+            Process process = builder.start();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            try (InputStream in = process.getInputStream()) {
+                byte[] buffer = new byte[8192];
+                int n;
+                while ((n = in.read(buffer)) != -1) {
+                    if (output.size() < 600000) output.write(buffer, 0, n);
+                }
+            }
+            return process.waitFor() == 0 ? output.toString("UTF-8") : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Files and folders (as Linux paths) that git reports as changed around this folder. */
+    Set<String> changed(String folder) {
+        Set<String> result = new HashSet<>();
+        String top = capture("git", "-c", "safe.directory=*", "-C", folder, "rev-parse", "--show-toplevel");
+        if (top == null) return result;
+        top = top.trim();
+        String status = capture("git", "-c", "safe.directory=*", "-C", top, "status", "--porcelain", "-z",
+            "--untracked-files=all");
+        if (status == null) return result;
+        String[] entries = status.split("\0");
+        for (int i = 0; i < entries.length; i++) {
+            if (entries[i].length() < 4) continue;
+            String path = top + "/" + entries[i].substring(3);
+            if (entries[i].charAt(0) == 'R') i++; // the old name follows; skip it
+            while (path.length() > top.length()) {
+                result.add(path);
+                path = path.substring(0, path.lastIndexOf('/'));
+            }
+        }
+        return result;
     }
 
     String[] environment() {

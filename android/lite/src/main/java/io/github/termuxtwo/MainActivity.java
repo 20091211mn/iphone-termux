@@ -8,7 +8,6 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -76,10 +75,14 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
     private int textSize;
 
     @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Ui.localized(base));
+    }
+
+    @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         settings = getSharedPreferences("settings", MODE_PRIVATE);
-        applyLanguage();
         linux = new Linux(this);
         textSize = settings.getInt("textSize", sp(13));
         buildScreen();
@@ -331,6 +334,7 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
             text("My commands", "أوامري"),
             text("New project", "مشروع جديد"),
             text("Close this session", "إغلاق هذه الجلسة"),
+            "Git",
             text("Settings", "الإعدادات"),
             text("Exit", "إنهاء")
         };
@@ -344,8 +348,9 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
                 case 5: commands(); break;
                 case 6: newProject(); break;
                 case 7: closeSession(); break;
-                case 8: settingsMenu(); break;
-                case 9: KeepAliveService.stop(this); quit(); break;
+                case 8: gitMenu(); break;
+                case 9: settingsMenu(); break;
+                case 10: KeepAliveService.stop(this); quit(); break;
                 default: break;
             }
         }).show();
@@ -367,8 +372,9 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
             switch (which) {
                 case 0:
                     settings.edit().putString("language", arabic() ? "en" : "ar").apply();
-                    applyLanguage();
+                    // Rebuild the screen in the new language; running sessions stay.
                     if (linux.isInstalled()) newSession();
+                    recreate();
                     break;
                 case 1: settings.edit().putBoolean("checkUpdates", !check).apply(); break;
                 case 2: AppUpdater.checkNow(this); break;
@@ -560,6 +566,33 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
             .show();
     }
 
+    /** Git commands for the folder the terminal is in. */
+    private void gitMenu() {
+        String[] items = {
+            text("What changed", "ما الذي تغير"), text("Show the edits", "عرض التعديلات"),
+            text("Save and upload (commit + push)", "حفظ ورفع (commit + push)"),
+            text("Download updates (pull)", "جلب التحديثات (pull)"), text("History", "السجل"),
+            text("Clone a repository", "نسخ مستودع"), text("My name and email", "اسمي وبريدي")
+        };
+        new AlertDialog.Builder(this).setItems(items, (d, which) -> {
+            switch (which) {
+                case 0: type("git status\n"); break;
+                case 1: type("git diff\n"); break;
+                case 2: Ui.ask(this, text("What did you change?", "ماذا عدّلت؟"), "update",
+                    message -> type("git add -A && git commit -m " + Ui.quote(message) + " && git push\n")); break;
+                case 3: type("git pull\n"); break;
+                case 4: type("git log --oneline -15\n"); break;
+                case 5: Ui.ask(this, text("Repository address", "رابط المستودع"), "https://github.com/",
+                    url -> type("git clone " + Ui.quote(url) + "\n")); break;
+                case 6: Ui.ask(this, text("Name", "الاسم"), "", name ->
+                    Ui.ask(this, text("Email", "البريد"), "", mail ->
+                        type("git config --global user.name " + Ui.quote(name)
+                            + " && git config --global user.email " + Ui.quote(mail) + "\n"))); break;
+                default: break;
+            }
+        }).show();
+    }
+
     private void newProject() {
         String[] names = {text("Website", "موقع"), text("Game", "لعبة"), "Python", "C", "Node.js"};
         String[] kinds = {"web", "game", "python", "c", "node"};
@@ -579,14 +612,7 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
     }
 
     private boolean arabic() {
-        String saved = settings.getString("language", null);
-        String language = saved != null ? saved
-            : getResources().getConfiguration().getLocales().get(0).getLanguage();
-        return "ar".equals(language);
-    }
-
-    private void applyLanguage() {
-        Locale.setDefault(new Locale(arabic() ? "ar" : "en"));
+        return Ui.arabic(this);
     }
 
     private String text(String en, String ar) {
@@ -604,12 +630,6 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
 
     private int sp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().scaledDensity);
-    }
-
-    @Override
-    public void onConfigurationChanged(Configuration configuration) {
-        super.onConfigurationChanged(configuration);
-        applyLanguage();
     }
 
     // ---- TerminalViewClient ----
@@ -632,6 +652,11 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
     @Override public boolean isTerminalViewSelected() { return true; }
     @Override public void copyModeChanged(boolean copyMode) {}
     @Override public boolean onKeyDown(int keyCode, KeyEvent e, TerminalSession current) {
+        if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
+            ctrl = true;
+            showModifiers();
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_ENTER && !current.isRunning()) {
             newSession();
             return true;

@@ -60,9 +60,7 @@ public class KeepAliveService extends Service {
     }
 
     private Notification notification() {
-        String saved = getSharedPreferences("settings", MODE_PRIVATE).getString("language", null);
-        boolean arabic = "ar".equals(saved != null ? saved
-            : getResources().getConfiguration().getLocales().get(0).getLanguage());
+        boolean arabic = Ui.arabic(this);
 
         Notification.Builder builder;
         if (Build.VERSION.SDK_INT >= 26) {

@@ -18,6 +18,7 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.Spannable;
 import android.text.TextWatcher;
+import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -42,7 +43,9 @@ import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -60,11 +63,17 @@ public class ViewerActivity extends Activity {
     private File file;
     private EditText editor;
     private boolean changed;
+    private String baseline = "";
     private PdfRenderer pdf;
 
     static void open(Context context, File file) {
         context.startActivity(new Intent(context, ViewerActivity.class)
             .putExtra("path", file.getAbsolutePath()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        super.attachBaseContext(Ui.localized(base));
     }
 
     @Override
@@ -235,7 +244,9 @@ public class ViewerActivity extends Activity {
         editor.setHorizontallyScrolling(false);
         editor.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
             | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        editor.setText(new String(data, StandardCharsets.UTF_8));
+        baseline = new String(data, StandardCharsets.UTF_8);
+        editor.setText(baseline);
+        compareWithGit();
         highlight(editor.getText());
         Runnable recolor = () -> highlight(editor.getText());
         editor.addTextChangedListener(new TextWatcher() {
@@ -304,13 +315,47 @@ public class ViewerActivity extends Activity {
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
     }
 
-    private static void highlight(Editable text) {
+    private void highlight(Editable text) {
         if (text.length() > 40000) return;
         for (ForegroundColorSpan span : text.getSpans(0, text.length(), ForegroundColorSpan.class))
             text.removeSpan(span);
         color(text, WORDS, 0xFFFFB86C);
         color(text, STRINGS, 0xFF8BE98B);
         color(text, COMMENTS, 0xFF8A8A8A);
+        markNewLines(text);
+    }
+
+    /** In a git project, compare with the last commit; otherwise with the file as opened. */
+    private void compareWithGit() {
+        Linux linux = new Linux(this);
+        String path = linux.name(file);
+        int slash = path.lastIndexOf('/');
+        new Thread(() -> {
+            String committed = linux.capture("git", "-c", "safe.directory=*", "-C",
+                slash > 0 ? path.substring(0, slash) : "/", "show", "HEAD:./" + path.substring(slash + 1));
+            if (committed == null) return;
+            runOnUiThread(() -> {
+                baseline = committed;
+                highlight(editor.getText());
+            });
+        }).start();
+    }
+
+    /** New or edited lines get a green background. */
+    private void markNewLines(Editable text) {
+        for (BackgroundColorSpan span : text.getSpans(0, text.length(), BackgroundColorSpan.class))
+            text.removeSpan(span);
+        Map<String, Integer> old = new HashMap<>();
+        for (String line : baseline.split("\n", -1)) old.merge(line, 1, Integer::sum);
+        int start = 0;
+        for (String line : text.toString().split("\n", -1)) {
+            Integer left = old.get(line);
+            if (left != null && left > 0) old.put(line, left - 1);
+            else if (!line.isEmpty())
+                text.setSpan(new BackgroundColorSpan(0xFF17522A), start, start + line.length(),
+                    Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+            start += line.length() + 1;
+        }
     }
 
     private static void color(Editable text, Pattern pattern, int color) {
@@ -333,11 +378,11 @@ public class ViewerActivity extends Activity {
     private static String hex(byte[] data) {
         StringBuilder out = new StringBuilder();
         for (int row = 0; row < Math.min(data.length, 8192); row += 8) {
-            out.append(String.format("%06x ", row));
+            out.append(String.format(Locale.US, "%06x ", row));
             StringBuilder chars = new StringBuilder();
             for (int i = row; i < row + 8; i++) {
                 if (i < data.length) {
-                    out.append(String.format(" %02x", data[i] & 0xff));
+                    out.append(String.format(Locale.US, " %02x", data[i] & 0xff));
                     chars.append(data[i] >= 32 && data[i] < 127 ? (char) data[i] : '.');
                 } else out.append("   ");
             }

@@ -2,6 +2,7 @@ package io.github.termuxtwo;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.view.Gravity;
 import android.view.View;
@@ -10,14 +11,23 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.util.Locale;
+
 /** Small helpers shared by the screens. */
 final class Ui {
     interface Answer { void accept(String value); }
 
     static boolean arabic(Context c) {
-        String saved = c.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("language", null);
-        return "ar".equals(saved != null ? saved
-            : c.getResources().getConfiguration().getLocales().get(0).getLanguage());
+        return "ar".equals(c.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("language", "ar"));
+    }
+
+    /** A context whose system texts (Copy, Paste, buttons) follow the chosen language. */
+    static Context localized(Context base) {
+        Locale locale = new Locale(arabic(base) ? "ar" : "en");
+        Locale.setDefault(locale);
+        Configuration configuration = new Configuration(base.getResources().getConfiguration());
+        configuration.setLocale(locale);
+        return base.createConfigurationContext(configuration);
     }
 
     static String t(Context c, String en, String ar) {
