@@ -1,0 +1,56 @@
+#!/bin/sh
+# newproject web|game|python|c|node [name]
+kind=$1; name=${2:-my-$1}
+case "$kind" in web|game|python|c|node) ;; *) echo "usage: newproject web|game|python|c|node [name]"; exit 1 ;; esac
+[ -e "$name" ] && { echo "newproject: $name already exists"; exit 1; }
+mkdir -p "$name" && cd "$name" || exit 1
+case "$kind" in
+web)
+cat > index.html <<'END'
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<h1>Hello</h1>
+<button id="b">Click</button>
+<script src="app.js"></script>
+END
+echo 'body{font-family:sans-serif;text-align:center;background:#111;color:#eee}button{font-size:1.4rem;padding:.6em 2em}' > style.css
+echo 'let n=0;const b=document.getElementById("b");b.onclick=()=>{b.textContent=++n;console.log("clicks",n)}' > app.js
+main=index.html ;;
+game)
+cat > index.html <<'END'
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>body{margin:0;background:#000;touch-action:none}canvas{display:block}</style>
+<canvas id="c"></canvas>
+<script src="game.js"></script>
+END
+cat > game.js <<'END'
+// Drag to move. Catch the yellow squares.
+const c = document.getElementById('c'), g = c.getContext('2d');
+let W, H, player = 0, star = {x: 50, y: 0}, score = 0;
+function resize() { W = c.width = innerWidth; H = c.height = innerHeight; player = W / 2; }
+addEventListener('resize', resize); resize();
+addEventListener('pointermove', e => player = e.clientX);
+function frame() {
+  star.y += 4 + score * 0.2;
+  if (star.y > H - 60 && Math.abs(star.x - player) < 50) { score++; reset(); }
+  else if (star.y > H) { score = 0; reset(); }
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = '#4af'; g.fillRect(player - 40, H - 50, 80, 16);
+  g.fillStyle = '#fd0'; g.fillRect(star.x - 10, star.y, 20, 20);
+  g.fillStyle = '#fff'; g.font = '24px monospace'; g.fillText(score, 20, 40);
+  requestAnimationFrame(frame);
+}
+function reset() { star = {x: 20 + Math.random() * (W - 40), y: 0}; }
+reset(); frame();
+END
+main=index.html ;;
+python) printf 'def main():\n    print("Hello")\n\n\nif __name__ == "__main__":\n    main()\n' > main.py; main=main.py ;;
+c) printf '#include <stdio.h>\n\nint main(void) {\n    puts("Hello");\n    return 0;\n}\n' > main.c; main=main.c ;;
+node) echo 'console.log("Hello")' > main.js; main=main.js ;;
+esac
+echo "$name/$main"
+echo "open $name/$main"

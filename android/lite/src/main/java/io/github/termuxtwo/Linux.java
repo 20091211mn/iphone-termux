@@ -1,6 +1,8 @@
 package io.github.termuxtwo;
 
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
 import android.system.Os;
 
 import java.io.ByteArrayOutputStream;
@@ -8,6 +10,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
 import java.io.OutputStream;
 
 /** The Linux system inside the app: unpacking it, and the command that enters it with proot. */
@@ -55,11 +58,70 @@ final class Linux {
             archive.delete();
         }
 
+        // The app's own commands, refreshed so that updates reach existing installs.
+        File bin = new File(root, "usr/local/bin");
+        if (!bin.isDirectory() && !bin.mkdirs()) throw new IOException("cannot create " + bin);
+        String[] commands = context.getAssets().list("bin");
+        if (commands != null) {
+            for (String name : commands) {
+                File target = new File(bin, name);
+                copyAsset("bin/" + name, target);
+                Os.chmod(target.getPath(), 0755);
+            }
+        }
+
         File resolv = new File(root, "etc/resolv.conf");
         resolv.delete();
         try (OutputStream out = new FileOutputStream(resolv)) {
-            out.write("nameserver 1.1.1.1\nnameserver 8.8.8.8\n".getBytes("UTF-8"));
+            out.write(nameservers().getBytes("UTF-8"));
         }
+    }
+
+    /** The phone's own DNS servers first, then public ones. */
+    private String nameservers() {
+        StringBuilder out = new StringBuilder();
+        try {
+            ConnectivityManager manager = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+            LinkProperties link = manager.getLinkProperties(manager.getActiveNetwork());
+            for (InetAddress server : link.getDnsServers()) {
+                String address = server.getHostAddress();
+                if (!address.contains("%") && out.length() < 40) out.append("nameserver ").append(address).append('\n');
+            }
+        } catch (Exception ignored) {
+        }
+        return out + "nameserver 1.1.1.1\nnameserver 8.8.8.8\n";
+    }
+
+    /** A path inside Linux as a real file. */
+    File file(String path) {
+        if (path.equals("/sdcard") || path.startsWith("/sdcard/") || path.startsWith("/storage/")) return new File(path);
+        return path.equals("/") ? root : new File(root, path);
+    }
+
+    /** A real file as a path inside Linux. */
+    String name(File file) {
+        String path = file.getAbsolutePath();
+        if (path.equals(root.getPath())) return "/";
+        return path.startsWith(root.getPath() + "/") ? path.substring(root.getPath().length()) : path;
+    }
+
+    /** Follows links the way Linux sees them (an absolute target starts at the Linux root). */
+    File follow(File file) {
+        for (int depth = 0; depth < 8; depth++) {
+            try {
+                String target = Os.readlink(file.getPath());
+                file = target.startsWith("/")
+                    ? (target.startsWith(root.getPath()) ? new File(target) : file(target))
+                    : new File(file.getParentFile(), target);
+            } catch (Exception notALink) {
+                return file;
+            }
+        }
+        return file;
+    }
+
+    File temp() {
+        return new File(root, "tmp");
     }
 
     String program() {

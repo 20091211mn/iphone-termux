@@ -34,6 +34,22 @@ import com.termux.view.TerminalView;
 import com.termux.view.TerminalViewClient;
 
 import java.util.Locale;
+import android.content.pm.PackageManager;
+import android.os.Environment;
+import android.os.FileObserver;
+import android.widget.HorizontalScrollView;
+import android.widget.ScrollView;
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.FileReader;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
 
 public class MainActivity extends Activity implements TerminalViewClient, TerminalSessionClient {
 
@@ -41,9 +57,13 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
 
     // The session outlives the screen; KeepAliveService keeps the process running.
     private static TerminalSession session;
+    private static final List<TerminalSession> sessions = new ArrayList<>();
+    private static String pendingInput;
     private static MainActivity current;
 
     private TerminalView terminal;
+    private LinearLayout tabs;
+    private FileObserver requests;
     private TextView status;
     private TextView ctrlKey;
     private TextView altKey;
@@ -65,9 +85,10 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
         if (settings.getBoolean("checkUpdates", true)) AppUpdater.checkOnStart(this);
         if (session != null && session.isRunning()) {
             session.updateTerminalSessionClient(this);
+            for (TerminalSession each : sessions) each.updateTerminalSessionClient(this);
             status.setVisibility(View.GONE);
-            terminal.attachSession(session);
-            terminal.requestFocus();
+            show(session);
+            watchRequests();
         } else {
             start();
         }
@@ -76,6 +97,7 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
     @Override
     protected void onDestroy() {
         if (current == this) current = null;
+        if (requests != null) requests.stopWatching();
         super.onDestroy();
     }
 
@@ -86,9 +108,10 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
 
     /** Ends the session and closes the app (menu, or the notification's Stop button). */
     static void quit() {
-        TerminalSession ending = session;
+        List<TerminalSession> ending = new ArrayList<>(sessions);
+        sessions.clear();
         session = null;
-        if (ending != null) ending.finishIfRunning();
+        for (TerminalSession each : ending) each.finishIfRunning();
         if (current != null) current.finishAndRemoveTask();
     }
 
@@ -112,19 +135,95 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
                     return;
                 }
                 status.setVisibility(View.GONE);
+                watchRequests();
                 newSession();
             });
         }, "setup").start();
     }
 
     private void newSession() {
-        if (session != null) session.finishIfRunning();
-        session = new TerminalSession(linux.program(), linux.directory(),
+        // A finished tab is replaced; running ones stay.
+        if (session != null && !session.isRunning()) sessions.remove(session);
+        if (sessions.size() >= 8) return;
+        TerminalSession created = new TerminalSession(linux.program(), linux.directory(),
             linux.arguments(arabic(), settings.getBoolean("checkUpdates", true)),
             linux.environment(), 5000, this);
-        terminal.attachSession(session);
-        terminal.requestFocus();
+        sessions.add(created);
+        show(created);
         KeepAliveService.start(this);
+    }
+
+    private void show(TerminalSession chosen) {
+        session = chosen;
+        terminal.attachSession(chosen);
+        terminal.onScreenUpdated();
+        terminal.requestFocus();
+        buildTabs();
+    }
+
+    private void closeSession() {
+        if (session == null) return;
+        TerminalSession closing = session;
+        sessions.remove(closing);
+        closing.finishIfRunning();
+        if (sessions.isEmpty()) {
+            session = null;
+            KeepAliveService.stop(this);
+            quit();
+        } else {
+            show(sessions.get(sessions.size() - 1));
+        }
+    }
+
+    private void buildTabs() {
+        tabs.removeAllViews();
+        for (int i = 0; i < sessions.size(); i++) {
+            TerminalSession each = sessions.get(i);
+            TextView tab = Ui.button(this, String.valueOf(i + 1), v -> show(each));
+            if (each == session) tab.setBackgroundColor(0xFF335577);
+            tabs.addView(tab);
+        }
+        tabs.addView(Ui.button(this, "+", v -> { if (linux.isInstalled()) newSession(); }));
+    }
+
+    /** Types into the current terminal (used by the editor's run button). */
+    static void type(String input) {
+        if (session != null && session.isRunning()) session.write(input);
+        else pendingInput = input;
+    }
+
+    /** "open" and "share" inside Linux leave a small request file in /tmp. */
+    private void watchRequests() {
+        File temp = linux.temp();
+        temp.mkdirs();
+        if (requests != null) requests.stopWatching();
+        requests = new FileObserver(temp.getPath(), FileObserver.MOVED_TO) {
+            @Override
+            public void onEvent(int event, String path) {
+                if (".app-request".equals(path)) runOnUiThread(() -> handleRequest());
+            }
+        };
+        requests.startWatching();
+    }
+
+    private void handleRequest() {
+        File request = new File(linux.temp(), ".app-request");
+        try (BufferedReader in = new BufferedReader(new FileReader(request))) {
+            String action = in.readLine();
+            String target = in.readLine();
+            if (action == null || target == null) return;
+            if (action.equals("web")) {
+                WebActivity.open(this, target, null);
+                return;
+            }
+            File file = linux.follow(linux.file(target));
+            if (action.equals("share")) FileShare.send(this, file, false);
+            else if (file.isDirectory()) startActivity(new Intent(this, FilesActivity.class));
+            else ViewerActivity.open(this, file);
+        } catch (IOException ignored) {
+        } finally {
+            request.delete();
+        }
     }
 
     // ---- screen ----
@@ -147,6 +246,17 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
         status.setTextColor(Color.WHITE);
         status.setTypeface(Typeface.MONOSPACE);
         status.setPadding(dp(16), dp(16), dp(16), dp(16));
+
+        LinearLayout top = new LinearLayout(this);
+        tabs = new LinearLayout(this);
+        HorizontalScrollView scroller = new HorizontalScrollView(this);
+        scroller.addView(tabs);
+        top.addView(scroller, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        top.addView(Ui.button(this, "📁", v -> { if (linux.isInstalled()) startActivity(new Intent(this, FilesActivity.class)); }));
+        top.addView(Ui.button(this, "🌐", v -> preview()));
+        top.addView(Ui.button(this, "⚡", v -> commands()));
+        top.addView(Ui.button(this, "💾", v -> output()));
+        screen.addView(top);
 
         FrameLayout area = new FrameLayout(this);
         area.addView(terminal);
@@ -208,46 +318,169 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
     // ---- menu and settings ----
 
     private void menu() {
-        boolean check = settings.getBoolean("checkUpdates", true);
-        boolean awake = settings.getBoolean("keepAwake", true);
         String[] items = {
             text("Paste", "لصق"),
             text("Keyboard", "لوحة المفاتيح"),
-            text("New session", "جلسة جديدة"),
-            text("Language: العربية", "اللغة: English"),
-            check ? text("Update check: on", "فحص التحديثات: مفعّل") : text("Update check: off", "فحص التحديثات: متوقف"),
-            text("Check for updates", "التحقق من التحديثات"),
-            text("Allow phone storage", "السماح بملفات الهاتف"),
-            awake ? text("Stay awake with screen off: on", "العمل والشاشة مطفأة: مفعّل")
-                  : text("Stay awake with screen off: off", "العمل والشاشة مطفأة: متوقف"),
-            text("Allow background (battery)", "السماح بالعمل في الخلفية (البطارية)"),
+            text("Save / copy output", "حفظ ونسخ المخرجات"),
+            text("Files", "مدير الملفات"),
+            text("Web / game preview", "معاينة المواقع والألعاب"),
+            text("My commands", "أوامري"),
+            text("New project", "مشروع جديد"),
+            text("Close this session", "إغلاق هذه الجلسة"),
+            text("Settings", "الإعدادات"),
             text("Exit", "إنهاء")
         };
         new AlertDialog.Builder(this).setItems(items, (dialog, which) -> {
             switch (which) {
                 case 0: onPasteTextFromClipboard(session); break;
                 case 1: showKeyboard(); break;
-                case 2: if (linux.isInstalled()) newSession(); break;
-                case 3:
-                    settings.edit().putString("language", arabic() ? "en" : "ar").apply();
-                    applyLanguage();
-                    if (linux.isInstalled()) newSession();
-                    break;
-                case 4: settings.edit().putBoolean("checkUpdates", !check).apply(); break;
-                case 5: AppUpdater.checkNow(this); break;
-                case 6:
-                    requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE,
-                        Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
-                    break;
-                case 7:
-                    settings.edit().putBoolean("keepAwake", !awake).apply();
-                    if (session != null && session.isRunning()) KeepAliveService.start(this);
-                    break;
-                case 8: allowBackground(); break;
+                case 2: output(); break;
+                case 3: if (linux.isInstalled()) startActivity(new Intent(this, FilesActivity.class)); break;
+                case 4: preview(); break;
+                case 5: commands(); break;
+                case 6: newProject(); break;
+                case 7: closeSession(); break;
+                case 8: settingsMenu(); break;
                 case 9: KeepAliveService.stop(this); quit(); break;
                 default: break;
             }
         }).show();
+    }
+
+    private void settingsMenu() {
+        boolean check = settings.getBoolean("checkUpdates", true);
+        boolean awake = settings.getBoolean("keepAwake", true);
+        String[] items = {
+            text("Language: العربية", "اللغة: English"),
+            check ? text("Update check: on", "فحص التحديثات: مفعّل") : text("Update check: off", "فحص التحديثات: متوقف"),
+            text("Check for updates", "التحقق من التحديثات"),
+            text("Allow phone storage", "السماح بملفات الهاتف"),
+            awake ? text("Stay awake with screen off: on", "العمل والشاشة مطفأة: مفعّل")
+                  : text("Stay awake with screen off: off", "العمل والشاشة مطفأة: متوقف"),
+            text("Allow background (battery)", "السماح بالعمل في الخلفية (البطارية)")
+        };
+        new AlertDialog.Builder(this).setItems(items, (dialog, which) -> {
+            switch (which) {
+                case 0:
+                    settings.edit().putString("language", arabic() ? "en" : "ar").apply();
+                    applyLanguage();
+                    if (linux.isInstalled()) newSession();
+                    break;
+                case 1: settings.edit().putBoolean("checkUpdates", !check).apply(); break;
+                case 2: AppUpdater.checkNow(this); break;
+                case 3: askStorage(); break;
+                case 4:
+                    settings.edit().putBoolean("keepAwake", !awake).apply();
+                    if (session != null && session.isRunning()) KeepAliveService.start(this);
+                    break;
+                case 5: allowBackground(); break;
+                default: break;
+            }
+        }).show();
+    }
+
+    private void askStorage() {
+        requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE,
+            Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
+    }
+
+    // ---- output: select, copy, save, share ----
+
+    private void output() {
+        if (session == null || session.getEmulator() == null) return;
+        String all = session.getEmulator().getScreen().getTranscriptText();
+        String[] items = {
+            text("Select text", "تحديد النص"), text("Copy everything", "نسخ الكل"),
+            text("Save as TXT", "حفظ TXT"), text("Save as HTML", "حفظ HTML"),
+            text("Save as Markdown", "حفظ Markdown"), text("Share as file", "مشاركة كملف")
+        };
+        new AlertDialog.Builder(this).setItems(items, (dialog, which) -> {
+            switch (which) {
+                case 0: select(all); break;
+                case 1: onCopyTextToClipboard(session, all); break;
+                case 2: export(all, "txt"); break;
+                case 3: export("<!doctype html><meta charset=\"utf-8\"><pre dir=\"auto\">"
+                    + all.replace("&", "&amp;").replace("<", "&lt;") + "</pre>\n", "html"); break;
+                case 4: export("```\n" + all + "\n```\n", "md"); break;
+                case 5:
+                    File file = new File(linux.temp(), "terminal.txt");
+                    if (write(file, all)) FileShare.send(this, file, false);
+                    break;
+                default: break;
+            }
+        }).show();
+    }
+
+    private void select(String all) {
+        TextView view = new TextView(this);
+        view.setText(all);
+        view.setTypeface(Typeface.MONOSPACE);
+        view.setTextSize(12);
+        view.setTextIsSelectable(true);
+        view.setPadding(dp(12), dp(12), dp(12), dp(12));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(view);
+        new AlertDialog.Builder(this).setView(scroll).setPositiveButton("OK", null).show();
+        scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+    }
+
+    private void export(String content, String type) {
+        if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            askStorage();
+            Ui.toast(this, text("Allow storage, then save again", "اسمح بالملفات ثم احفظ مرة أخرى"));
+            return;
+        }
+        File folder = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Termux2");
+        folder.mkdirs();
+        File file = new File(folder, "terminal-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + "." + type);
+        if (write(file, content)) Ui.toast(this, file.getPath());
+    }
+
+    private boolean write(File file, String content) {
+        try (OutputStream out = new FileOutputStream(file)) {
+            out.write(content.getBytes("UTF-8"));
+            return true;
+        } catch (IOException e) {
+            Ui.toast(this, e.getMessage());
+            return false;
+        }
+    }
+
+    // ---- developer tools ----
+
+    private void preview() {
+        Ui.ask(this, text("Port or address", "المنفذ أو العنوان"), settings.getString("preview", "8000"), value -> {
+            settings.edit().putString("preview", value).apply();
+            String url = value.matches("\\d+") ? "http://127.0.0.1:" + value
+                : value.contains("://") ? value : "http://" + value;
+            WebActivity.open(this, url, null);
+        });
+    }
+
+    private void commands() {
+        String saved = settings.getString("commands",
+            "git status\ngit add -A && git commit -m update && git push\npython3 -m http.server 8000\npkg upgrade");
+        String[] list = saved.isEmpty() ? new String[0] : saved.split("\n");
+        new AlertDialog.Builder(this)
+            .setTitle(text("My commands", "أوامري"))
+            .setItems(list, (d, which) -> type(list[which] + "\n"))
+            .setPositiveButton(text("Add", "إضافة"), (d, w) -> Ui.ask(this, text("Command", "الأمر"), "",
+                value -> settings.edit().putString("commands", saved.isEmpty() ? value : saved + "\n" + value).apply()))
+            .setNeutralButton(text("Remove", "حذف"), (d, w) -> new AlertDialog.Builder(this)
+                .setItems(list, (x, which) -> {
+                    List<String> rest = new ArrayList<>(Arrays.asList(list));
+                    rest.remove(which);
+                    settings.edit().putString("commands", String.join("\n", rest)).apply();
+                }).show())
+            .show();
+    }
+
+    private void newProject() {
+        String[] names = {text("Website", "موقع"), text("Game", "لعبة"), "Python", "C", "Node.js"};
+        String[] kinds = {"web", "game", "python", "c", "node"};
+        new AlertDialog.Builder(this).setItems(names, (d, which) ->
+            Ui.ask(this, text("Project name", "اسم المشروع"), "my-" + kinds[which],
+                name -> type("cd ~ && newproject " + kinds[which] + " " + Ui.quote(name) + "\n"))).show();
     }
 
     private void allowBackground() {
@@ -338,7 +571,13 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
         return false;
     }
 
-    @Override public void onEmulatorSet() {}
+    @Override
+    public void onEmulatorSet() {
+        if (pendingInput != null && session != null) {
+            session.write(pendingInput);
+            pendingInput = null;
+        }
+    }
 
     // ---- TerminalSessionClient ----
 
@@ -346,9 +585,9 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
     @Override public void onTitleChanged(TerminalSession changed) {}
     @Override
     public void onSessionFinished(TerminalSession finished) {
-        if (finished != session) return;
-        terminal.onScreenUpdated();
-        KeepAliveService.stop(this);
+        if (finished == session) terminal.onScreenUpdated();
+        for (TerminalSession each : sessions) if (each.isRunning()) return;
+        if (sessions.contains(finished)) KeepAliveService.stop(this);
     }
 
     @Override

@@ -1,0 +1,16 @@
+#!/bin/sh
+# Retries downloads that the network cut, and repairs half-installed packages.
+case "$1" in
+    install|i|add|upgrade)
+        for attempt in 1 2 3; do
+            /usr/bin/pkg "$@" && exit 0
+            [ "$attempt" = 3 ] && break
+            if [ "$TERMUX_LANG" = ar ]; then echo "[pkg] إعادة المحاولة..."; else echo "[pkg] retrying..."; fi
+            sleep 3
+            apk update >/dev/null 2>&1
+            apk fix >/dev/null 2>&1
+        done
+        exit 1 ;;
+    fix) apk update && exec apk fix ;;
+    *) exec /usr/bin/pkg "$@" ;;
+esac

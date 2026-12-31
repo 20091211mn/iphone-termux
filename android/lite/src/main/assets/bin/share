@@ -1,0 +1,4 @@
+#!/bin/sh
+# share <file> : send a file to another app
+[ -f "$1" ] || { echo "usage: share <file>"; exit 1; }
+printf 'share\n%s\n' "$(readlink -f "$1")" > /tmp/.app-request.new && mv /tmp/.app-request.new /tmp/.app-request
