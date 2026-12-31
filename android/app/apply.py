@@ -70,6 +70,13 @@ def main(root):
          "                AppUpdater.checkNow(this);\n"
          "                return true;\n"
          "            case CONTEXT_MENU_REPORT_ID:\n")
+    # If the files directory check fails, show what the phone really reports.
+    edit(os.path.join(java, "TermuxInstaller.java"),
+         "            bootstrapErrorMessage = Error.getMinimalErrorString(filesDirectoryAccessibleError);\n",
+         "            bootstrapErrorMessage = Error.getMinimalErrorString(filesDirectoryAccessibleError)\n"
+         '                + "\\n\\ndir: " + activity.getFilesDir()\n'
+         '                + "\\nuser: " + (android.os.Process.myUid() / 100000)\n'
+         '                + "  android: " + Build.VERSION.SDK_INT + "  " + Build.MODEL;\n')
     print("applied")
 
 
