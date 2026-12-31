@@ -2,6 +2,7 @@ package io.github.termuxtwo;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -13,6 +14,7 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.PowerManager;
+import android.os.StatFs;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.ContextMenu;
@@ -336,6 +338,9 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
             text("Close this session", "إغلاق هذه الجلسة"),
             "Git",
             text("Set up C / C++", "تجهيز C و C++"),
+            text("PS3 / PS4 transfer (FTP)", "نقل الملفات إلى PS3 / PS4"),
+            text("GitHub builds", "بناء GitHub"),
+            text("Phone memory and storage", "الرام ومساحة الهاتف"),
             text("Settings", "الإعدادات"),
             text("Exit", "إنهاء")
         };
@@ -351,8 +356,11 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
                 case 7: closeSession(); break;
                 case 8: gitMenu(); break;
                 case 9: type("pkg install build-base cmake\n"); break;
-                case 10: settingsMenu(); break;
-                case 11: KeepAliveService.stop(this); quit(); break;
+                case 10: consoleMenu(); break;
+                case 11: buildsMenu(); break;
+                case 12: phoneStatus(); break;
+                case 13: settingsMenu(); break;
+                case 14: KeepAliveService.stop(this); quit(); break;
                 default: break;
             }
         }).show();
@@ -404,7 +412,8 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
         String[] items = {
             text("Select text", "تحديد النص"), text("Copy everything", "نسخ الكل"),
             text("Save as TXT", "حفظ TXT"), text("Save as HTML", "حفظ HTML"),
-            text("Save as Markdown", "حفظ Markdown"), text("Share as file", "مشاركة كملف")
+            text("Save as Markdown", "حفظ Markdown"), text("Share as file", "مشاركة كملف"),
+            text("Save the last command's output", "حفظ مخرج آخر أمر")
         };
         new AlertDialog.Builder(this).setItems(items, (dialog, which) -> {
             switch (which) {
@@ -417,9 +426,22 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
                     File file = new File(linux.temp(), "terminal.txt");
                     if (write(file, all)) FileShare.send(this, file, false);
                     break;
+                case 6: export(lastOutput(all), "txt"); break;
                 default: break;
             }
         }).show();
+    }
+
+    /** From the last prompt that has a command to the end, without the empty prompt. */
+    private static String lastOutput(String all) {
+        String[] lines = all.split("\n");
+        int end = lines.length;
+        while (end > 0 && lines[end - 1].matches("\\s*|[~/]\\S* [$#]\\s*")) end--;
+        int start = end - 1;
+        while (start > 0 && !lines[start].matches("[~/]\\S* [$#] .+")) start--;
+        StringBuilder out = new StringBuilder();
+        for (int i = Math.max(start, 0); i < end; i++) out.append(lines[i]).append('\n');
+        return out.toString();
     }
 
     private void select(String all) {
@@ -593,6 +615,57 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
                 default: break;
             }
         }).show();
+    }
+
+    private void consoleMenu() {
+        String[] items = {
+            text("Console address and folder", "عنوان الجهاز والمجلد"),
+            text("Show the folder", "عرض المجلد"), text("Fetch a file (log)", "سحب ملف (السجل)")
+        };
+        new AlertDialog.Builder(this).setItems(items, (d, which) -> {
+            if (which == 0) Ui.ask(this, text("IP:port", "العنوان:المنفذ"), "192.168.1.10:2121", address ->
+                Ui.ask(this, text("Folder on the console", "المجلد في الجهاز"), "/data",
+                    folder -> type("console set " + Ui.quote(address) + " " + Ui.quote(folder) + "\n")));
+            if (which == 1) type("console ls\n");
+            if (which == 2) Ui.ask(this, text("File name", "اسم الملف"), "log.txt",
+                name -> type("console get " + Ui.quote(name) + "\n"));
+        }).show();
+    }
+
+    private void buildsMenu() {
+        String[] items = {
+            text("Set up (install and sign in)", "الإعداد (تثبيت وتسجيل دخول)"),
+            text("Latest builds", "آخر عمليات البناء"), text("Why did it fail?", "لماذا فشل؟"),
+            text("Download the latest release files", "تحميل ملفات آخر إصدار")
+        };
+        String[] commands = {
+            "pkg install github-cli && gh auth login",
+            "gh run list -L 5",
+            "gh run view \"$(gh run list -s failure -L 1 --json databaseId -q '.[0].databaseId')\" --log-failed | tail -n 30",
+            "gh release download --clobber"
+        };
+        new AlertDialog.Builder(this).setTitle(text("Run inside your project folder", "تعمل داخل مجلد مشروعك"))
+            .setItems(items, (d, which) -> type(commands[which] + "\n")).show();
+    }
+
+    private void phoneStatus() {
+        ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+        ((ActivityManager) getSystemService(Context.ACTIVITY_SERVICE)).getMemoryInfo(memory);
+        StatFs disk = new StatFs(getFilesDir().getPath());
+        boolean awake = settings.getBoolean("keepAwake", true);
+        String report = text("Free memory: ", "الرام المتاحة: ") + gigabytes(memory.availMem) + " / " + gigabytes(memory.totalMem)
+            + "\n" + text("Free storage: ", "المساحة المتاحة: ") + gigabytes(disk.getAvailableBytes()) + " / "
+            + gigabytes(disk.getTotalBytes());
+        new AlertDialog.Builder(this).setMessage(report).setPositiveButton("OK", null)
+            .setNeutralButton(awake ? text("Wake lock: on", "إبقاء الاستيقاظ: مفعّل")
+                : text("Wake lock: off", "إبقاء الاستيقاظ: متوقف"), (d, w) -> {
+                settings.edit().putBoolean("keepAwake", !awake).apply();
+                if (session != null && session.isRunning()) KeepAliveService.start(this);
+            }).show();
+    }
+
+    private static String gigabytes(long bytes) {
+        return String.format(Locale.US, "%.1f GB", bytes / 1073741824.0);
     }
 
     private void newProject() {

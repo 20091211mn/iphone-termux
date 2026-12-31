@@ -228,7 +228,9 @@ public class FilesActivity extends Activity {
         String[] items = {
             Ui.t(this, "Share", "مشاركة"), Ui.t(this, "Open with another app", "فتح بتطبيق آخر"),
             Ui.t(this, "Copy path", "نسخ المسار"), Ui.t(this, "Rename", "إعادة تسمية"),
-            Ui.t(this, "Copy to Downloads", "نسخ إلى التنزيلات"), Ui.t(this, "Delete", "حذف")
+            Ui.t(this, "Copy to Downloads", "نسخ إلى التنزيلات"), Ui.t(this, "Delete", "حذف"),
+            Ui.t(this, "Put path in terminal", "وضع المسار في الطرفية"),
+            Ui.t(this, "Send to console (FTP)", "إرسال إلى الجهاز (FTP)")
         };
         File target = linux.follow(file);
         new AlertDialog.Builder(this).setTitle(file.getName()).setItems(items, (d, which) -> {
@@ -245,7 +247,16 @@ public class FilesActivity extends Activity {
                 .setMessage(Ui.t(this, "Delete ", "حذف ") + file.getName() + "?")
                 .setNegativeButton(Ui.t(this, "Cancel", "إلغاء"), null)
                 .setPositiveButton(items[5], (x, y) -> { delete(file); show(folder); }).show();
+            if (which == 6) toTerminal(Ui.quote(linux.name(file)) + " ");
+            if (which == 7 && target.isFile()) toTerminal("console put " + Ui.quote(linux.name(file)) + "\n");
         }).show();
+    }
+
+    private void toTerminal(String input) {
+        MainActivity.type(input);
+        startActivity(new Intent(this, MainActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        finish();
     }
 
     private void download(File source) {

@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
@@ -65,6 +66,8 @@ final class Ui {
     static void ask(Context c, String title, String initial, Answer answer) {
         EditText input = new EditText(c);
         input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         input.setText(initial);
         new AlertDialog.Builder(c).setTitle(title).setView(input)
             .setNegativeButton(t(c, "Cancel", "إلغاء"), null)

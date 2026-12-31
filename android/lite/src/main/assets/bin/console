@@ -1,0 +1,44 @@
+#!/bin/sh
+# console : move files between the phone and a PS3/PS4 running an FTP server
+conf="$HOME/.console"
+say() { if [ "$TERMUX_LANG" = ar ]; then echo "$2"; else echo "$1"; fi; }
+usage() {
+    say "usage: console set <ip[:port]> [folder] | put <files...> | get <name...> | ls" \
+        "الاستعمال: console set <ip[:port]> [مجلد] | put <ملفات> | get <أسماء> | ls"
+    exit 1
+}
+if [ "$1" = set ]; then
+    [ -n "$2" ] || usage
+    printf '%s\n%s\n' "$2" "${3:-/data}" > "$conf"
+    say "Saved." "تم الحفظ."
+    exit 0
+fi
+case "$1" in put|get|ls) ;; *) usage ;; esac
+[ -f "$conf" ] || { say "First: console set <ip[:port]> [folder]" "أولاً: console set <ip[:port]> [مجلد]"; exit 1; }
+address=$(sed -n 1p "$conf")
+folder=$(sed -n 2p "$conf"); folder=${folder%/}
+case "$folder" in /*|"") ;; *) folder="/$folder" ;; esac
+command -v curl >/dev/null 2>&1 || pkg install curl || exit 1
+# Spaces and a few other characters must be escaped inside an address.
+escape() { printf '%s' "$1" | sed 's/%/%25/g; s/ /%20/g; s/#/%23/g; s/?/%3F/g'; }
+base="ftp://$address$(escape "$folder")/"
+action=$1; shift
+case "$action" in
+    ls) curl -sS --connect-timeout 10 "$base" ;;
+    put)
+        [ $# -gt 0 ] || usage
+        failed=0
+        for file in "$@"; do
+            if curl -sS --connect-timeout 10 --ftp-create-dirs -T "$file" "$base"; then echo "✓ $file"
+            else echo "✗ $file"; failed=1; fi
+        done
+        exit $failed ;;
+    get)
+        [ $# -gt 0 ] || usage
+        failed=0
+        for name in "$@"; do
+            if curl -sS --connect-timeout 10 -o "$(basename "$name")" "$base$(escape "$name")"; then echo "✓ $(basename "$name")"
+            else echo "✗ $name"; failed=1; fi
+        done
+        exit $failed ;;
+esac
