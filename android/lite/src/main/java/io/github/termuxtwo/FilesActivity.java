@@ -1,11 +1,13 @@
 package io.github.termuxtwo;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Environment;
@@ -32,6 +34,7 @@ public class FilesActivity extends Activity {
     private File folder;
     private TextView title;
     private ListView list;
+    private TextView emulator;
     private final List<File> files = new ArrayList<>();
     private Set<String> changed = new HashSet<>();
 
@@ -51,6 +54,9 @@ public class FilesActivity extends Activity {
         bar.addView(Ui.button(this, "📱", v -> show(Environment.getExternalStorageDirectory())));
         bar.addView(Ui.button(this, Ui.t(this, "+ File", "+ ملف"), v -> create(false)));
         bar.addView(Ui.button(this, Ui.t(this, "+ Folder", "+ مجلد"), v -> create(true)));
+        // Shown only inside a homebrew folder (one that holds eboot.bin).
+        emulator = Ui.button(this, "▶ PS4", v -> testInEmulator(folder));
+        bar.addView(emulator);
         screen.addView(bar);
         title = new TextView(this);
         title.setTextColor(0xFF9AD1FF);
@@ -90,6 +96,8 @@ public class FilesActivity extends Activity {
     private void show(File next) {
         folder = next;
         title.setText(linux.name(next));
+        emulator.setVisibility(new File(next, "eboot.bin").isFile()
+            ? android.view.View.VISIBLE : android.view.View.GONE);
         File[] found = next.listFiles();
         files.clear();
         if (found != null) files.addAll(Arrays.asList(found));
@@ -126,6 +134,72 @@ public class FilesActivity extends Activity {
                 ((ArrayAdapter<?>) list.getAdapter()).notifyDataSetChanged();
             });
         }).start();
+    }
+
+    private static final String EMULATOR = "com.bachatas4.android";
+
+    /** The emulator cannot read this app's private files, so the game is copied to shared storage. */
+    private void testInEmulator(File game) {
+        if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE,
+                Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
+            Ui.toast(this, Ui.t(this, "Allow storage, then press again", "اسمح بالملفات ثم اضغط مرة أخرى"));
+            return;
+        }
+        Ui.toast(this, Ui.t(this, "Preparing the game…", "جارٍ تجهيز اللعبة…"));
+        new Thread(() -> {
+            try {
+                File shared = Environment.getExternalStorageDirectory().getCanonicalFile();
+                File source = game.getCanonicalFile();
+                File target = source;
+                // Already on shared storage: nothing to copy.
+                if (!source.getPath().startsWith(shared.getPath() + "/")) {
+                    target = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                        "Termux2/PS4/" + source.getName());
+                    copy(source, target, 0);
+                }
+                String ready = target.getPath();
+                runOnUiThread(() -> openEmulator(ready));
+            } catch (Exception e) {
+                runOnUiThread(() -> Ui.toast(this, String.valueOf(e.getMessage())));
+            }
+        }).start();
+    }
+
+    private void copy(File source, File target, int depth) throws java.io.IOException {
+        File real = linux.follow(source);
+        if (real.isDirectory()) {
+            if (depth > 16) return;
+            if (!target.isDirectory() && !target.mkdirs()) throw new java.io.IOException("cannot create " + target);
+            File[] children = real.listFiles();
+            if (children != null)
+                for (File child : children) copy(child, new File(target, child.getName()), depth + 1);
+            return;
+        }
+        try (java.io.InputStream in = new java.io.FileInputStream(real);
+             FileOutputStream out = new FileOutputStream(target)) {
+            byte[] buffer = new byte[65536];
+            int n;
+            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+        }
+    }
+
+    private void openEmulator(String path) {
+        if (isFinishing() || isDestroyed()) return;
+        Intent launch = getPackageManager().getLaunchIntentForPackage(EMULATOR);
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this)
+            .setMessage(Ui.t(this, "In the emulator, add this folder:\n\n", "في المحاكي أضف هذا المجلد:\n\n") + path)
+            .setNegativeButton(Ui.t(this, "Close", "إغلاق"), null);
+        dialog.setPositiveButton(launch != null ? Ui.t(this, "Open emulator", "فتح المحاكي")
+            : Ui.t(this, "Download emulator", "تحميل المحاكي"), (d, w) -> {
+            try {
+                startActivity(launch != null ? launch : new Intent(Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://github.com/JICA98/Bachata-S4/releases")));
+            } catch (Exception e) {
+                Ui.toast(this, String.valueOf(e.getMessage()));
+            }
+        });
+        dialog.show();
     }
 
     private static String size(long bytes) {
