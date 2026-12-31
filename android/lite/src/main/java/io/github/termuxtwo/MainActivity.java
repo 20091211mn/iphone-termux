@@ -6,11 +6,15 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -21,6 +25,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import com.termux.terminal.TerminalEmulator;
 import com.termux.terminal.TerminalSession;
@@ -34,8 +39,11 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
 
     private static final String TAG = "Termux2";
 
+    // The session outlives the screen; KeepAliveService keeps the process running.
+    private static TerminalSession session;
+    private static MainActivity current;
+
     private TerminalView terminal;
-    private TerminalSession session;
     private TextView status;
     private TextView ctrlKey;
     private TextView altKey;
@@ -53,14 +61,35 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
         linux = new Linux(this);
         textSize = settings.getInt("textSize", sp(13));
         buildScreen();
+        current = this;
         if (settings.getBoolean("checkUpdates", true)) AppUpdater.checkOnStart(this);
-        start();
+        if (session != null && session.isRunning()) {
+            session.updateTerminalSessionClient(this);
+            status.setVisibility(View.GONE);
+            terminal.attachSession(session);
+            terminal.requestFocus();
+        } else {
+            start();
+        }
     }
 
     @Override
     protected void onDestroy() {
-        if (session != null) session.finishIfRunning();
+        if (current == this) current = null;
         super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        moveTaskToBack(true);
+    }
+
+    /** Ends the session and closes the app (menu, or the notification's Stop button). */
+    static void quit() {
+        TerminalSession ending = session;
+        session = null;
+        if (ending != null) ending.finishIfRunning();
+        if (current != null) current.finishAndRemoveTask();
     }
 
     private void start() {
@@ -95,6 +124,7 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
             linux.environment(), 5000, this);
         terminal.attachSession(session);
         terminal.requestFocus();
+        KeepAliveService.start(this);
     }
 
     // ---- screen ----
@@ -179,6 +209,7 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
 
     private void menu() {
         boolean check = settings.getBoolean("checkUpdates", true);
+        boolean awake = settings.getBoolean("keepAwake", true);
         String[] items = {
             text("Paste", "لصق"),
             text("Keyboard", "لوحة المفاتيح"),
@@ -186,7 +217,11 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
             text("Language: العربية", "اللغة: English"),
             check ? text("Update check: on", "فحص التحديثات: مفعّل") : text("Update check: off", "فحص التحديثات: متوقف"),
             text("Check for updates", "التحقق من التحديثات"),
-            text("Allow phone storage", "السماح بملفات الهاتف")
+            text("Allow phone storage", "السماح بملفات الهاتف"),
+            awake ? text("Stay awake with screen off: on", "العمل والشاشة مطفأة: مفعّل")
+                  : text("Stay awake with screen off: off", "العمل والشاشة مطفأة: متوقف"),
+            text("Allow background (battery)", "السماح بالعمل في الخلفية (البطارية)"),
+            text("Exit", "إنهاء")
         };
         new AlertDialog.Builder(this).setItems(items, (dialog, which) -> {
             switch (which) {
@@ -204,9 +239,25 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
                     requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE,
                         Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
                     break;
+                case 7:
+                    settings.edit().putBoolean("keepAwake", !awake).apply();
+                    if (session != null && session.isRunning()) KeepAliveService.start(this);
+                    break;
+                case 8: allowBackground(); break;
+                case 9: KeepAliveService.stop(this); quit(); break;
                 default: break;
             }
         }).show();
+    }
+
+    private void allowBackground() {
+        PowerManager power = (PowerManager) getSystemService(Context.POWER_SERVICE);
+        if (power.isIgnoringBatteryOptimizations(getPackageName())) {
+            Toast.makeText(this, text("Already allowed", "مسموح بالفعل"), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            Uri.parse("package:" + getPackageName())));
     }
 
     private boolean arabic() {
@@ -293,7 +344,12 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
 
     @Override public void onTextChanged(TerminalSession changed) { if (changed == session) terminal.onScreenUpdated(); }
     @Override public void onTitleChanged(TerminalSession changed) {}
-    @Override public void onSessionFinished(TerminalSession finished) { if (finished == session) terminal.onScreenUpdated(); }
+    @Override
+    public void onSessionFinished(TerminalSession finished) {
+        if (finished != session) return;
+        terminal.onScreenUpdated();
+        KeepAliveService.stop(this);
+    }
 
     @Override
     public void onCopyTextToClipboard(TerminalSession current, String copied) {

@@ -29,6 +29,12 @@ final class Linux {
 
     /** Copies proot (every start, so app updates reach it) and unpacks the system once. */
     void prepare() throws Exception {
+        synchronized (Linux.class) {
+            unpack();
+        }
+    }
+
+    private void unpack() throws Exception {
         if (!tools.isDirectory() && !tools.mkdirs()) throw new IOException("cannot create " + tools);
         String[] names = context.getAssets().list("proot");
         if (names == null || names.length == 0) throw new IOException("proot is missing from the app");
