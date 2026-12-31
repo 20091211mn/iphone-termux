@@ -16,8 +16,10 @@ import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.ContextMenu;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -241,6 +243,8 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
         terminal.setFocusable(true);
         terminal.setFocusableInTouchMode(true);
         terminal.setKeepScreenOn(false);
+        // "More..." in the selection bar opens this list.
+        registerForContextMenu(terminal);
 
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
@@ -399,8 +403,7 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
                 case 0: select(all); break;
                 case 1: onCopyTextToClipboard(session, all); break;
                 case 2: export(all, "txt"); break;
-                case 3: export("<!doctype html><meta charset=\"utf-8\"><pre dir=\"auto\">"
-                    + all.replace("&", "&amp;").replace("<", "&lt;") + "</pre>\n", "html"); break;
+                case 3: export(html(all), "html"); break;
                 case 4: export("```\n" + all + "\n```\n", "md"); break;
                 case 5:
                     File file = new File(linux.temp(), "terminal.txt");
@@ -425,6 +428,11 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
     }
 
     private void export(String content, String type) {
+        saveAs(content, "terminal-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + "." + type);
+    }
+
+    /** Saves into Downloads/Termux2, never over an existing file. */
+    private void saveAs(String content, String name) {
         if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             askStorage();
             Ui.toast(this, text("Allow storage, then save again", "اسمح بالملفات ثم احفظ مرة أخرى"));
@@ -432,7 +440,8 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
         }
         File folder = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Termux2");
         folder.mkdirs();
-        File file = new File(folder, "terminal-" + new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(new Date()) + "." + type);
+        File file = new File(folder, name);
+        for (int n = 2; file.exists(); n++) file = new File(folder, n + "-" + name);
         if (write(file, content)) Ui.toast(this, file.getPath());
     }
 
@@ -444,6 +453,82 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
             Ui.toast(this, e.getMessage());
             return false;
         }
+    }
+
+    // ---- the selected part only: "More..." ----
+
+    private String selected = "";
+
+    @Override
+    public void onCreateContextMenu(ContextMenu menu, View view, ContextMenu.ContextMenuInfo info) {
+        String stored = terminal.getStoredSelectedText();
+        terminal.unsetStoredSelectedText();
+        if (stored == null || stored.isEmpty()) return;
+        selected = stored;
+        String[] items = {
+            text("Save selection as TXT", "حفظ المحدد TXT"),
+            text("Save selection as HTML", "حفظ المحدد HTML"),
+            text("Save selection as Markdown", "حفظ المحدد Markdown"),
+            text("Save with another name or type…", "حفظ باسم أو صيغة أخرى…"),
+            text("Share selection as text", "مشاركة المحدد كنص"),
+            text("Share selection as file", "مشاركة المحدد كملف"),
+            text("Open selection in editor", "فتح المحدد في المحرر"),
+            text("Put in command line", "وضعه في سطر الأوامر"),
+            text("Add to my commands", "إضافته إلى أوامري"),
+            text("Search the web", "بحث في الإنترنت")
+        };
+        for (int i = 0; i < items.length; i++) menu.add(0, i, i, items[i]);
+    }
+
+    @Override
+    public boolean onContextItemSelected(MenuItem item) {
+        String part = selected;
+        switch (item.getItemId()) {
+            case 0: export(part, "txt"); break;
+            case 1: export(html(part), "html"); break;
+            case 2: export("```\n" + part + "\n```\n", "md"); break;
+            case 3:
+                Ui.ask(this, text("File name, e.g. script.py", "اسم الملف، مثل script.py"), "note.txt",
+                    name -> saveAs(part, name.replace('/', '_')));
+                break;
+            case 4:
+                startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
+                    .setType("text/plain").putExtra(Intent.EXTRA_TEXT, part), null));
+                break;
+            case 5: {
+                File file = new File(linux.temp(), "selection.txt");
+                if (write(file, part)) FileShare.send(this, file, false);
+                break;
+            }
+            case 6: {
+                File file = new File(linux.file("/root"), "selection.txt");
+                if (write(file, part)) ViewerActivity.open(this, file);
+                break;
+            }
+            // No newline: the user reviews it, then presses Enter.
+            case 7: type(part.trim()); break;
+            case 8: {
+                String saved = settings.getString("commands", "");
+                String line = part.trim().replace('\n', ' ');
+                settings.edit().putString("commands", saved.isEmpty() ? line : saved + "\n" + line).apply();
+                break;
+            }
+            case 9:
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW,
+                        Uri.parse("https://www.google.com/search?q=" + Uri.encode(part.trim()))));
+                } catch (Exception e) {
+                    Ui.toast(this, e.getMessage());
+                }
+                break;
+            default: return false;
+        }
+        return true;
+    }
+
+    private static String html(String content) {
+        return "<!doctype html><meta charset=\"utf-8\"><pre dir=\"auto\">"
+            + content.replace("&", "&amp;").replace("<", "&lt;") + "</pre>\n";
     }
 
     // ---- developer tools ----
