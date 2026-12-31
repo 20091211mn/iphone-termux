@@ -4,6 +4,10 @@ on:
   push:
     paths-ignore:
       - 'addons/**'
+      - 'android/**'
+      - '.github/workflows/build-android.yml'
+      - 'README.md'
+      - 'NOTICE'
   workflow_dispatch:
 
 permissions:
