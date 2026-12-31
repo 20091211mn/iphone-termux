@@ -16,3 +16,8 @@ This application is not affiliated with or endorsed by it.
 
 The Android app is built from termux-app (https://github.com/termux/termux-app, GPLv3),
 at the revision pinned in .github/workflows/build-android.yml, with the changes in android/.
+
+Termux 2 (android/lite) uses Termux's terminal-emulator and terminal-view libraries
+(Apache License 2.0, https://github.com/termux/termux-app), proot (GPLv2,
+https://github.com/termux/proot) with libtalloc (LGPLv3), and the Alpine Linux
+minirootfs (https://alpinelinux.org, each package under its own license).

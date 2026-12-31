@@ -59,3 +59,9 @@ applies the customisations in [`scripts/`](scripts) and publishes the IPA as a r
 ## License
 
 See [NOTICE](NOTICE).
+
+## Termux 2 (Android, beside the official Termux)
+
+A separate app with its own ID, so the official Termux stays as it is. It runs the
+same Alpine Linux as the iPhone app (through proot): `pkg`, add-ons, Arabic, and
+in-app updates. Download `Termux2_arm64-v8a.apk` from the newest `lite-N` release.

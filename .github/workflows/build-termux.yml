@@ -6,6 +6,7 @@ on:
       - 'addons/**'
       - 'android/**'
       - '.github/workflows/build-android.yml'
+      - '.github/workflows/build-lite.yml'
       - 'README.md'
       - 'NOTICE'
   workflow_dispatch:

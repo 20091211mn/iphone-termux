@@ -3,7 +3,7 @@ name: Build Android
 on:
   push:
     paths:
-      - 'android/**'
+      - 'android/app/**'
       - 'scripts/termux-addons.sh'
       - 'scripts/termux-lang.sh'
       - '.github/workflows/build-android.yml'

@@ -1,0 +1,55 @@
+name: Build Termux 2 (Android)
+
+on:
+  push:
+    paths:
+      - 'android/lite/**'
+      - '.github/workflows/build-lite.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  TERMUX_COMMIT: e61a5bec9cb0a4b69476c35d08381a3ab94c6c4d
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Fetch terminal libraries
+        run: |
+          git init -q termux-app
+          git -C termux-app fetch -q --depth 1 https://github.com/termux/termux-app $TERMUX_COMMIT
+          git -C termux-app checkout -q FETCH_HEAD
+
+      - name: Assemble the project (proot + Linux system)
+        run: python3 android/lite/prepare.py termux-app "$RUNNER_TEMP/work"
+
+      - name: Build APKs
+        working-directory: termux-app
+        run: |
+          export APP_BUILD=$GITHUB_RUN_NUMBER
+          ./gradlew :lite:assembleDebug --build-cache
+
+      - name: Publish release (the app checks this for new builds)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out
+          cp termux-app/lite/build/outputs/apk/arm64/debug/*.apk out/Termux2_arm64-v8a.apk
+          cp termux-app/lite/build/outputs/apk/arm32/debug/*.apk out/Termux2_armeabi-v7a.apk
+          gh release create "lite-$GITHUB_RUN_NUMBER" out/*.apk --latest=false \
+            --title "Termux 2 (Android) $GITHUB_RUN_NUMBER" \
+            --notes "Installs next to the official Termux. arm64-v8a for most phones. The app updates itself from here."
