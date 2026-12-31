@@ -172,7 +172,49 @@ public class ViewerActivity extends Activity {
             last[1] = event.getY();
             return true;
         });
-        screen(frame);
+        screen(frame, Ui.button(this, Ui.t(this, "Convert", "تحويل"), x -> convert()));
+    }
+
+    /** Pictures in the sizes console homebrew expects, or as raw RGBA pixels. */
+    private void convert() {
+        String[] items = {
+            "PS3 ICON0.PNG (320×176)", "PS4 icon0.png (512×512)", "PS4 pic1.png (1920×1080)", "Raw RGBA"
+        };
+        int[][] sizes = {{320, 176}, {512, 512}, {1920, 1080}};
+        String[] names = {"ICON0.PNG", "icon0.png", "pic1.png"};
+        new android.app.AlertDialog.Builder(this).setItems(items, (d, which) -> {
+            try {
+                Bitmap source = BitmapFactory.decodeFile(file.getPath());
+                if (source == null) throw new IOException(Ui.t(this, "Cannot read this picture", "تعذر قراءة الصورة"));
+                Bitmap result = which < 3
+                    ? Bitmap.createScaledBitmap(source, sizes[which][0], sizes[which][1], true) : source;
+                String name = which < 3 ? names[which]
+                    : file.getName() + "." + result.getWidth() + "x" + result.getHeight() + ".rgba";
+                File target = new File(file.getParentFile(), name);
+                for (int n = 2; target.exists(); n++) target = new File(file.getParentFile(), n + "-" + name);
+                try (FileOutputStream out = new FileOutputStream(target)) {
+                    if (which < 3) result.compress(Bitmap.CompressFormat.PNG, 100, out);
+                    else {
+                        // Rows of R,G,B,A bytes.
+                        int[] row = new int[result.getWidth()];
+                        byte[] bytes = new byte[row.length * 4];
+                        for (int y = 0; y < result.getHeight(); y++) {
+                            result.getPixels(row, 0, row.length, 0, y, row.length, 1);
+                            for (int x = 0; x < row.length; x++) {
+                                bytes[4 * x] = (byte) (row[x] >> 16);
+                                bytes[4 * x + 1] = (byte) (row[x] >> 8);
+                                bytes[4 * x + 2] = (byte) row[x];
+                                bytes[4 * x + 3] = (byte) (row[x] >>> 24);
+                            }
+                            out.write(bytes);
+                        }
+                    }
+                }
+                Ui.toast(this, target.getName());
+            } catch (IOException | OutOfMemoryError e) {
+                Ui.toast(this, String.valueOf(e.getMessage()));
+            }
+        }).show();
     }
 
     private void media() {

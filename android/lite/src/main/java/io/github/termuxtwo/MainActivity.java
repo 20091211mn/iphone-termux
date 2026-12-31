@@ -341,6 +341,8 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
             text("PS3 / PS4 transfer (FTP)", "نقل الملفات إلى PS3 / PS4"),
             text("GitHub builds", "بناء GitHub"),
             text("Phone memory and storage", "الرام ومساحة الهاتف"),
+            "Unity / UnityPy",
+            text("Emulators (PS3 / PS4)", "المحاكيات (PS3 / PS4)"),
             text("Settings", "الإعدادات"),
             text("Exit", "إنهاء")
         };
@@ -359,8 +361,10 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
                 case 10: consoleMenu(); break;
                 case 11: buildsMenu(); break;
                 case 12: phoneStatus(); break;
-                case 13: settingsMenu(); break;
-                case 14: KeepAliveService.stop(this); quit(); break;
+                case 13: unityMenu(); break;
+                case 14: emulatorsMenu(); break;
+                case 15: settingsMenu(); break;
+                case 16: KeepAliveService.stop(this); quit(); break;
                 default: break;
             }
         }).show();
@@ -646,6 +650,35 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
         };
         new AlertDialog.Builder(this).setTitle(text("Run inside your project folder", "تعمل داخل مجلد مشروعك"))
             .setItems(items, (d, which) -> type(commands[which] + "\n")).show();
+    }
+
+    private void unityMenu() {
+        String[] items = {text("Install UnityPy", "تثبيت UnityPy"), text("Inspect a Unity file", "فحص ملف Unity")};
+        new AlertDialog.Builder(this).setItems(items, (d, which) -> {
+            if (which == 0) type("unity-setup\n");
+            else Ui.ask(this, text("File or folder", "الملف أو المجلد"), "/sdcard/Download/",
+                path -> type("unity-info " + Ui.quote(path) + "\n"));
+        }).show();
+    }
+
+    /** Separate apps: opened if installed, otherwise their official download page. */
+    private void emulatorsMenu() {
+        String[] items = {"PS4: Bachata S4", "PS3: RPCSX", "PS3: aPS3e"};
+        String[] packages = {"com.bachatas4.android", null, null};
+        String[] pages = {
+            "https://github.com/JICA98/Bachata-S4/releases",
+            "https://github.com/RPCSX/rpcsx-ui-android-build/releases",
+            "https://play.google.com/store/search?q=aPS3e&c=apps"
+        };
+        new AlertDialog.Builder(this).setItems(items, (d, which) -> {
+            Intent launch = packages[which] == null ? null
+                : getPackageManager().getLaunchIntentForPackage(packages[which]);
+            try {
+                startActivity(launch != null ? launch : new Intent(Intent.ACTION_VIEW, Uri.parse(pages[which])));
+            } catch (Exception e) {
+                Ui.toast(this, String.valueOf(e.getMessage()));
+            }
+        }).show();
     }
 
     private void phoneStatus() {

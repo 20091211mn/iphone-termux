@@ -1,0 +1,6 @@
+#!/bin/sh
+# Installs UnityPy in its own Python environment.
+pkg install python3 py3-pip || exit 1
+python3 -m venv "$HOME/.venvs/unity" || exit 1
+"$HOME/.venvs/unity/bin/pip" install --upgrade UnityPy || exit 1
+if [ "$TERMUX_LANG" = ar ]; then echo "تم. جرّب: unity-info <ملف>"; else echo "Done. Try: unity-info <file>"; fi

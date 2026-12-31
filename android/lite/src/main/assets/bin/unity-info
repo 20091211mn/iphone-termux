@@ -1,0 +1,23 @@
+#!/bin/sh
+# unity-info <asset file or folder> : Unity version and what is inside (nothing is exported)
+[ -e "$1" ] || { echo "usage: unity-info <file or folder>"; exit 1; }
+python="$HOME/.venvs/unity/bin/python"
+[ -x "$python" ] || { if [ "$TERMUX_LANG" = ar ]; then echo "أولاً: unity-setup"; else echo "First: unity-setup"; fi; exit 1; }
+exec "$python" - "$1" <<'PY'
+import collections
+import sys
+
+import UnityPy
+
+env = UnityPy.load(sys.argv[1])
+kinds = collections.Counter()
+versions = set()
+for obj in env.objects:
+    kinds[obj.type.name] += 1
+    versions.add(str(getattr(obj.assets_file, "unity_version", "")))
+if not kinds:
+    sys.exit("No Unity objects found")
+print("Unity:", ", ".join(sorted(v for v in versions if v)) or "?")
+for kind, count in kinds.most_common():
+    print("%6d  %s" % (count, kind))
+PY

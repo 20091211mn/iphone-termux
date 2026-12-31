@@ -71,7 +71,7 @@ public class KeepAliveService extends Service {
             builder = new Notification.Builder(this);
         }
         PendingIntent open = PendingIntent.getActivity(this, 0,
-            new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+            getPackageManager().getLaunchIntentForPackage(getPackageName()), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1,
             new Intent(this, KeepAliveService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
         return builder
