@@ -603,7 +603,7 @@ public class MainActivity extends Activity implements TerminalViewClient, Termin
                 case 0: type("git status\n"); break;
                 case 1: type("git diff\n"); break;
                 case 2: Ui.ask(this, text("What did you change?", "ماذا عدّلت؟"), "update",
-                    message -> type("git add -A && git commit -m " + Ui.quote(message) + " && git push\n")); break;
+                    message -> type("git -c core.autocrlf=input add -A && git commit -m " + Ui.quote(message) + " && git push\n")); break;
                 case 3: type("git pull\n"); break;
                 case 4: type("git log --oneline -15\n"); break;
                 case 5: Ui.ask(this, text("Repository address", "رابط المستودع"), "https://github.com/",

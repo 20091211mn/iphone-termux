@@ -291,8 +291,12 @@ public class ViewerActivity extends Activity {
     }
 
     private boolean save() {
+        String content = editor.getText().toString();
+        // Linux line endings, except for Windows scripts.
+        if (!file.getName().toLowerCase(Locale.ROOT).matches(".*\\.(bat|cmd)"))
+            content = content.replace("\r\n", "\n");
         try (FileOutputStream out = new FileOutputStream(file)) {
-            out.write(editor.getText().toString().getBytes(StandardCharsets.UTF_8));
+            out.write(content.getBytes(StandardCharsets.UTF_8));
             changed = false;
             Ui.toast(this, Ui.t(this, "Saved", "تم الحفظ"));
             return true;

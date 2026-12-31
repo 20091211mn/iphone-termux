@@ -1,0 +1,19 @@
+#!/bin/sh
+# lf <files or folders> : Windows line endings (CRLF) to Linux (LF).
+# Binary files, .git and Windows scripts (.bat .cmd) are left alone.
+[ $# -gt 0 ] || set -- .
+cr=$(printf '\r')
+list=$(mktemp) || exit 1
+for target in "$@"; do
+    [ -e "$target" ] || { echo "lf: $target: not found" >&2; continue; }
+    find "$target" -name .git -prune -o -type f ! -iname '*.bat' ! -iname '*.cmd' -print >> "$list"
+done
+count=0
+while IFS= read -r file; do
+    # -I: a binary file never matches
+    if grep -Iq "$cr\$" "$file"; then
+        sed -i "s/$cr\$//" "$file" && { echo "✓ $file"; count=$((count + 1)); }
+    fi
+done < "$list"
+rm -f "$list"
+if [ "$TERMUX_LANG" = ar ]; then echo "تم تحويل $count ملف إلى LF."; else echo "Converted $count file(s) to LF."; fi
