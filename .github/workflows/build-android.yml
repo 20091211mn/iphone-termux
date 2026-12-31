@@ -1,0 +1,61 @@
+name: Build Android
+
+on:
+  push:
+    paths:
+      - 'android/**'
+      - 'scripts/termux-addons.sh'
+      - 'scripts/termux-lang.sh'
+      - '.github/workflows/build-android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  TERMUX_COMMIT: e61a5bec9cb0a4b69476c35d08381a3ab94c6c4d
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
+      - name: Fetch sources
+        run: |
+          git init -q termux-app
+          git -C termux-app fetch -q --depth 1 https://github.com/termux/termux-app $TERMUX_COMMIT
+          git -C termux-app checkout -q FETCH_HEAD
+
+      - name: Apply customisations
+        run: python3 android/app/apply.py termux-app
+
+      - name: Build APKs
+        working-directory: termux-app
+        run: |
+          export APP_BUILD=$((1000 + GITHUB_RUN_NUMBER))
+          export TERMUX_APP_VERSION_NAME="0.118.0+$APP_BUILD"
+          ./gradlew assembleDebug --build-cache
+
+      - name: Publish release (the app checks this for new builds)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APP_BUILD=$((1000 + GITHUB_RUN_NUMBER))
+          mkdir out
+          for abi in arm64-v8a armeabi-v7a; do
+            cp termux-app/app/build/outputs/apk/debug/*_"$abi".apk "out/Termux_${abi}.apk"
+          done
+          # not marked "latest": that label belongs to the iPhone builds
+          gh release create "android-$APP_BUILD" out/*.apk --latest=false \
+            --title "Android $APP_BUILD" \
+            --notes "arm64-v8a for most phones, armeabi-v7a for older phones and TVs. The app updates itself from here."

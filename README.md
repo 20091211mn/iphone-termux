@@ -38,18 +38,18 @@ update themselves, new add-ons and new app builds are announced at the next star
 Add-ons live in [`addons/`](addons); pushing a change there reaches every device, no build needed.
 Note: add-ons are shell scripts that run with your terminal's rights, so protect this repository's account.
 
-## Android (Sony Xperia, Sony Android TV, any Android)
+## Android (your own build)
 
-Android has the real Termux, so there is nothing to port. Install Termux from F-Droid or
-[GitHub releases](https://github.com/termux/termux-app/releases) (arm64-v8a `.apk`; not the Play Store
-version), open it and run:
+Download from [Releases](../../releases) the newest **Android** release: `Termux_arm64-v8a.apk`
+(most phones) or `Termux_armeabi-v7a.apk` (older phones, many TVs).
 
-```
-curl -fsSL https://raw.githubusercontent.com/20091211mn/iphone-termux/main/android/install.sh | sh
-```
-
-This adds the same add-ons, the background update check and `termux-lang ar|en`.
-It changes nothing else (it only adds a block to `~/.bashrc`).
+- **Uninstall the original Termux first** (and its plugin apps): this build uses the same package
+  name, which Termux packages require, but a different build. Uninstalling deletes its files, so back them up.
+- The app checks for a new build when it starts and offers to download it; Android asks you to
+  confirm the install. Long-press the terminal > "Check for updates" to check by hand.
+- Arabic interface (follows the phone language), add-ons built in (`termux-addons list`),
+  `termux-lang ar|en` for terminal messages.
+- Signing: builds are signed with the public Termux test key. Only install updates from this repository.
 
 ## Build
 

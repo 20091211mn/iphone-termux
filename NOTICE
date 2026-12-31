@@ -13,3 +13,6 @@ upstream revision pinned in .github/workflows/build-termux.yml.
 
 The Termux name and icon belong to the Termux project (https://termux.dev).
 This application is not affiliated with or endorsed by it.
+
+The Android app is built from termux-app (https://github.com/termux/termux-app, GPLv3),
+at the revision pinned in .github/workflows/build-android.yml, with the changes in android/.
